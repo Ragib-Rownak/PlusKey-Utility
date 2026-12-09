@@ -1,5 +1,6 @@
 package dev.spearhead.pluskey.ui.setup
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,7 +37,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,12 +54,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.spearhead.pluskey.R
+import dev.spearhead.pluskey.backend.logcat.LogcatBackendState
 import dev.spearhead.pluskey.backend.shizuku.ShizukuBackendState
 import dev.spearhead.pluskey.backend.shizuku.ShizukuEnvironmentState
 import dev.spearhead.pluskey.core.model.BackendStatus
 import dev.spearhead.pluskey.ui.theme.MonoSmallTextStyle
 import dev.spearhead.pluskey.ui.theme.PlusKeySpacing
 import dev.spearhead.pluskey.ui.theme.PlusKeyTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class SetupTab {
@@ -85,11 +90,15 @@ fun SetupGuideScreen(
     onCopyCommand: (String) -> Unit,
     onNavigateBack: () -> Unit,
     initialTab: SetupTab = SetupTab.SHIZUKU,
+    logcatState: LogcatBackendState = LogcatBackendState(),
     logcatBgActivityConfirmed: Boolean = false,
     logcatAutoLaunchConfirmed: Boolean = false,
     onToggleLogcatBgActivityConfirmed: (Boolean) -> Unit = {},
     onToggleLogcatAutoLaunchConfirmed: (Boolean) -> Unit = {},
     onOpenAppSettings: () -> Unit = {},
+    onRequestNotificationPermission: () -> Unit = {},
+    onStartLogcat: () -> Unit = {},
+    onRetryLogcat: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
@@ -107,7 +116,13 @@ fun SetupGuideScreen(
     val step4Done = step3Done && shizukuState.status.isConfirmedListening
 
     val shizukuDoneCount = listOf(step1Done, step2Done, step3Done, step4Done).count { it }
-    val doneCount = if (selectedTab == SetupTab.SHIZUKU) shizukuDoneCount else 0
+    val logcatPrereqsDone = stockNoneConfirmed && logcatBgActivityConfirmed && logcatAutoLaunchConfirmed
+    val logcatStep1Done = logcatPrereqsDone && logcatState.readLogsGranted
+    val logcatStep2Done = logcatStep1Done && logcatState.notificationsAllowed
+    val logcatStep3Done = logcatStep2Done && (logcatState.sessionRunning || logcatState.status.isConfirmedListening)
+    val logcatStep4Done = logcatStep3Done && logcatState.status.isConfirmedListening
+    val logcatDoneCount = listOf(logcatStep1Done, logcatStep2Done, logcatStep3Done, logcatStep4Done).count { it }
+    val doneCount = if (selectedTab == SetupTab.SHIZUKU) shizukuDoneCount else logcatDoneCount
 
     val step1Status = when {
         !stockNoneConfirmed -> StepStatus.WAITING
@@ -288,10 +303,15 @@ fun SetupGuideScreen(
                         stockNoneConfirmed = stockNoneConfirmed,
                         bgActivityConfirmed = logcatBgActivityConfirmed,
                         autoLaunchConfirmed = logcatAutoLaunchConfirmed,
+                        logcatState = logcatState,
+                        shizukuBlocked = shizukuState.status == BackendStatus.StopUnconfirmed,
                         isDarkTheme = isDarkTheme,
                         onToggleBgActivityConfirmed = onToggleLogcatBgActivityConfirmed,
                         onToggleAutoLaunchConfirmed = onToggleLogcatAutoLaunchConfirmed,
                         onOpenAppSettings = onOpenAppSettings,
+                        onRequestNotificationPermission = onRequestNotificationPermission,
+                        onStartLogcat = onStartLogcat,
+                        onRetryLogcat = onRetryLogcat,
                         onCopyCommand = { cmd ->
                             onCopyCommand(cmd)
                             scope.launch {
@@ -687,16 +707,68 @@ private fun LogcatSetupTabContent(
     stockNoneConfirmed: Boolean,
     bgActivityConfirmed: Boolean,
     autoLaunchConfirmed: Boolean,
+    logcatState: LogcatBackendState,
+    shizukuBlocked: Boolean,
     isDarkTheme: Boolean,
     onToggleBgActivityConfirmed: (Boolean) -> Unit,
     onToggleAutoLaunchConfirmed: (Boolean) -> Unit,
     onOpenAppSettings: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onStartLogcat: () -> Unit,
+    onRetryLogcat: () -> Unit,
     onCopyCommand: (String) -> Unit,
 ) {
     val cmdGrant = stringResource(R.string.setup_logcat_cmd_grant)
     val cmdStop = stringResource(R.string.setup_logcat_cmd_stop)
     val colorOsConfirmed = bgActivityConfirmed && autoLaunchConfirmed
     val stepsUnlocked = stockNoneConfirmed && colorOsConfirmed
+
+    val step1Done = stepsUnlocked && logcatState.readLogsGranted
+    val step2Done = step1Done && logcatState.notificationsAllowed
+    val step3Done = step2Done && (logcatState.sessionRunning || logcatState.status.isConfirmedListening)
+    val step4Done = step3Done && logcatState.status.isConfirmedListening
+
+    val step1Status = when {
+        !stepsUnlocked -> StepStatus.WAITING
+        step1Done -> StepStatus.DONE
+        else -> StepStatus.CURRENT
+    }
+    val step2Status = when {
+        !stepsUnlocked -> StepStatus.WAITING
+        step2Done -> StepStatus.DONE
+        step1Done -> StepStatus.CURRENT
+        else -> StepStatus.WAITING
+    }
+    val step3Status = when {
+        !stepsUnlocked -> StepStatus.WAITING
+        shizukuBlocked -> StepStatus.BLOCKED
+        step4Done -> StepStatus.DONE
+        step2Done -> StepStatus.CURRENT
+        else -> StepStatus.WAITING
+    }
+    val step4Status = when {
+        !stepsUnlocked -> StepStatus.WAITING
+        step4Done -> StepStatus.DONE
+        step3Done -> StepStatus.CURRENT
+        else -> StepStatus.WAITING
+    }
+
+    val retryAvailableAt = logcatState.retryAvailableAtElapsedMs
+    var retryRemainingSec by remember(retryAvailableAt) {
+        mutableIntStateOf(logcatState.retryRemainingSeconds(SystemClock.elapsedRealtime()))
+    }
+    LaunchedEffect(retryAvailableAt) {
+        if (retryAvailableAt <= 0L) {
+            retryRemainingSec = 0
+            return@LaunchedEffect
+        }
+        while (true) {
+            val remaining = logcatState.retryRemainingSeconds(SystemClock.elapsedRealtime())
+            retryRemainingSec = remaining
+            if (remaining <= 0) break
+            delay(500L)
+        }
+    }
 
     LogcatColorOsCard(
         enabled = stockNoneConfirmed,
@@ -719,35 +791,26 @@ private fun LogcatSetupTabContent(
         modifier = lockedStepsModifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(PlusKeySpacing.CardGap),
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            color = PlusKeyTheme.semanticColors.warningContainer,
-            contentColor = PlusKeyTheme.semanticColors.onWarningContainer,
-        ) {
-            Row(
-                modifier = Modifier.padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_warning),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .size(18.dp),
-                )
-                Text(
-                    text = stringResource(R.string.backend_logcat_unavailable),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+        if (step4Done) {
+            AllDoneCard()
+        }
+
+        val step1Container = if (step1Status == StepStatus.CURRENT) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDarkTheme) 0.30f else 0.25f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        }
+        val step1Border = if (step1Status == StepStatus.CURRENT) {
+            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            null
         }
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = step1Container,
+            border = step1Border,
         ) {
             Row(
                 modifier = Modifier
@@ -756,7 +819,7 @@ private fun LogcatSetupTabContent(
                 horizontalArrangement = Arrangement.spacedBy(PlusKeySpacing.CardGap),
                 verticalAlignment = Alignment.Top,
             ) {
-                StepBadgeCircle(number = 1, status = StepStatus.WAITING)
+                StepBadgeCircle(number = 1, status = step1Status)
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(PlusKeySpacing.GutterSm),
@@ -766,43 +829,70 @@ private fun LogcatSetupTabContent(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    CopyableCommandBox(
-                        command = cmdGrant,
-                        enabled = stepsUnlocked,
-                        onCopy = { onCopyCommand(cmdGrant) },
-                    )
-                    CopyableCommandBox(
-                        command = cmdStop,
-                        enabled = stepsUnlocked,
-                        onCopy = { onCopyCommand(cmdStop) },
-                    )
+                    if (step1Done) {
+                        Text(
+                            text = stringResource(R.string.setup_logcat_step1_done),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        CopyableCommandBox(
+                            command = cmdGrant,
+                            enabled = stepsUnlocked,
+                            onCopy = { onCopyCommand(cmdGrant) },
+                        )
+                        CopyableCommandBox(
+                            command = cmdStop,
+                            enabled = stepsUnlocked,
+                            onCopy = { onCopyCommand(cmdStop) },
+                        )
+                    }
                 }
             }
         }
 
         SetupStepCard(
             number = 2,
-            status = StepStatus.WAITING,
+            status = step2Status,
             title = stringResource(R.string.setup_logcat_step2_title),
-            description = stringResource(R.string.setup_logcat_step2_desc),
-            buttonText = null,
-            buttonEnabled = stepsUnlocked,
+            description = stringResource(
+                if (step2Done) R.string.setup_logcat_step2_done else R.string.setup_logcat_step2_desc,
+            ),
+            buttonText = if (step2Done) null else stringResource(R.string.setup_logcat_btn_allow_notifications),
+            buttonEnabled = stepsUnlocked && step1Done,
             isDarkTheme = isDarkTheme,
-            onButtonClick = {},
+            onButtonClick = onRequestNotificationPermission,
         )
+
+        val step3IsRetry = logcatState.sessionRunning || logcatState.lastStartElapsedMs > 0L
+        val step3ButtonLabel = when {
+            step4Done || shizukuBlocked -> null
+            step3IsRetry && retryRemainingSec > 0 -> stringResource(R.string.home_retry_logcat_wait, retryRemainingSec)
+            step3IsRetry -> stringResource(R.string.home_retry_logcat)
+            else -> stringResource(R.string.home_start_logcat)
+        }
+        val step3Desc = when {
+            shizukuBlocked -> stringResource(R.string.logcat_hint_shizuku_blocking)
+            !logcatState.errorMessage.isNullOrBlank() && step2Done -> logcatState.errorMessage
+            step3Done -> stringResource(R.string.setup_logcat_step3_done)
+            else -> stringResource(R.string.setup_logcat_step3_desc)
+        }
         SetupStepCard(
             number = 3,
-            status = StepStatus.WAITING,
+            status = step3Status,
             title = stringResource(R.string.setup_logcat_step3_title),
-            description = stringResource(R.string.setup_logcat_step3_desc),
-            buttonText = null,
-            buttonEnabled = stepsUnlocked,
+            description = step3Desc,
+            buttonText = step3ButtonLabel,
+            buttonEnabled = stepsUnlocked && step2Done && !shizukuBlocked && (!step3IsRetry || retryRemainingSec == 0),
             isDarkTheme = isDarkTheme,
-            onButtonClick = {},
+            onButtonClick = {
+                if (step3IsRetry) onRetryLogcat() else onStartLogcat()
+            },
         )
+
         SetupStepCard(
             number = 4,
-            status = StepStatus.WAITING,
+            status = step4Status,
             title = stringResource(R.string.setup_step_press_title),
             description = stringResource(R.string.setup_step_press_desc),
             buttonText = null,

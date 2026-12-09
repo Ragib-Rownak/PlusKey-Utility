@@ -2,12 +2,15 @@
 <resources>
     <string name="app_name">PlusKey Utility</string>
 
-    <!-- Top app bar & theme menu -->
+    <!-- Top app bar & theme picker -->
     <string name="cd_navigate_up">Navigate up</string>
     <string name="cd_switch_to_light_theme">Switch to light theme</string>
     <string name="cd_switch_to_dark_theme">Switch to dark theme</string>
-    <string name="cd_more_options">More options</string>
-    <string name="menu_follow_system_theme">Follow system theme</string>
+    <string name="cd_theme_options">Choose theme</string>
+    <string name="theme_dialog_title">Theme</string>
+    <string name="theme_option_light">Light</string>
+    <string name="theme_option_dark">Dark</string>
+    <string name="theme_option_system">System</string>
     <string name="menu_preview_status">Preview status: %1$s</string>
 
     <!-- Master toggle card -->
@@ -21,6 +24,10 @@
     <string name="backend_name_logcat">Logcat</string>
     <string name="home_change_backend">Change backend</string>
     <string name="home_open_setup">Open set up</string>
+    <string name="home_start_logcat">Start listener</string>
+    <string name="home_resume_logcat">Tap to resume</string>
+    <string name="home_retry_logcat">Retry log access</string>
+    <string name="home_retry_logcat_wait">Retry in %1$d s</string>
     <string name="home_config_not_applied">Settings pending: daemon has not applied the latest change yet.</string>
 
     <!-- Status chip labels (AGENTS.md §5: green only for Listening) -->
@@ -107,7 +114,11 @@
     <string name="backend_check_button_found_fix">Enable Remapping so the listener can open the Plus Key device.</string>
     <string name="backend_check_waiting">Waiting</string>
     <string name="backend_check_log_permission">Log permission granted</string>
+    <string name="backend_check_log_permission_fix">Run the one-time ADB grant command in Set up, then force-stop and reopen.</string>
+    <string name="backend_check_log_notifications">Notifications allowed</string>
+    <string name="backend_check_log_notifications_fix">Allow notifications so the foreground listener can run.</string>
     <string name="backend_check_log_session">Log access allowed this session</string>
+    <string name="backend_check_log_session_fix">Open Set up or Home and tap Start listener, then tap Allow on Android\'s prompt.</string>
     <string name="backend_logcat_warning">Android asks for consent after every restart of the app. Remapping stays off until you allow it.</string>
     <string name="backend_logcat_unavailable">Logcat backend becomes available after S2 log capture (M5).</string>
     <string name="backend_how_to_set_up">How to set up</string>
@@ -141,14 +152,38 @@
     <string name="setup_logcat_bg_helper">ColorOS force-stops background listeners unless both are enabled.</string>
     <string name="setup_btn_app_settings">Open app settings</string>
     <string name="setup_logcat_step1_title">Give log access once</string>
-    <string name="setup_logcat_step2_title">Reopen the app</string>
-    <string name="setup_logcat_step2_desc">Open PlusKey Utility again.</string>
-    <string name="setup_logcat_step3_title">Allow log access</string>
-    <string name="setup_logcat_step3_desc">Keep this screen open and tap Allow when Android asks.</string>
+    <string name="setup_logcat_step1_done">READ_LOGS permission is granted.</string>
+    <string name="setup_logcat_step2_title">Allow notifications</string>
+    <string name="setup_logcat_step2_done">Notifications are allowed for the listener service.</string>
+    <string name="setup_logcat_step2_desc">Required so Android lets the Logcat foreground listener stay active.</string>
+    <string name="setup_logcat_btn_allow_notifications">Allow notifications</string>
+    <string name="setup_logcat_step3_title">Start &amp; allow log access</string>
+    <string name="setup_logcat_step3_done">Logcat reader is running. Press the Plus Key to confirm.</string>
+    <string name="setup_logcat_step3_desc">Keep this screen open, tap Start listener, and tap Allow when Android asks.</string>
     <string name="setup_logcat_cmd_grant">adb shell pm grant dev.spearhead.pluskey android.permission.READ_LOGS</string>
     <string name="setup_logcat_cmd_stop">adb shell am force-stop dev.spearhead.pluskey</string>
     <string name="cd_copy_command">Copy command</string>
     <string name="setup_copied_notice">Copied to clipboard.</string>
+
+    <!-- Backend B (Logcat) notifications & explanations -->
+    <string name="logcat_notif_channel_listener_name">Plus Key listener</string>
+    <string name="logcat_notif_channel_listener_desc">Quiet ongoing notification while the Logcat backend is listening.</string>
+    <string name="logcat_notif_channel_resume_name">Resume reminder</string>
+    <string name="logcat_notif_channel_resume_desc">Notifies you to reopen PlusKey Utility after a reboot or stop.</string>
+    <string name="logcat_notif_listening_title">PlusKey Utility is listening</string>
+    <string name="logcat_notif_listening_text">Logcat backend is active.</string>
+    <string name="logcat_notif_unconfirmed_title">PlusKey Utility is waiting</string>
+    <string name="logcat_notif_unconfirmed_text">Allow log access if prompted, then press the Plus Key once.</string>
+    <string name="logcat_notif_action_stop">Stop</string>
+    <string name="logcat_notif_resume_title">PlusKey Utility stopped</string>
+    <string name="logcat_notif_resume_text">Tap to resume the Logcat listener.</string>
+    <string name="logcat_hint_unconfirmed">Reader is running. Press the Plus Key once to confirm. If nothing happens: log access may have been denied or ignored, the app wasn\'t on top when started, or the key line format was not recognized.</string>
+    <string name="logcat_hint_unrecognized">A Plus Key log line appeared, but its format was not recognized. Filters were not loosened.</string>
+    <string name="logcat_hint_stopped_unexpected">The logcat reader exited. Open the app and tap Retry or Start listener to allow log access again.</string>
+    <string name="logcat_hint_missing_read_logs">READ_LOGS permission is missing. Run the one-time ADB grant command and force-stop the app.</string>
+    <string name="logcat_hint_missing_notifications">Notification permission is off. Allow notifications so the Logcat foreground service can start.</string>
+    <string name="logcat_hint_need_foreground">Log access can only start while PlusKey Utility is open on screen.</string>
+    <string name="logcat_hint_shizuku_blocking">Cannot start Logcat while the Shizuku daemon stop is unconfirmed. Restore Shizuku access or reboot first.</string>
 
     <!-- Diagnostics screen -->
     <string name="diagnostics_title">Diagnostics</string>

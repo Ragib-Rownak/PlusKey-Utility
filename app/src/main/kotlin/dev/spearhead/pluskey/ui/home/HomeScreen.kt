@@ -1,7 +1,9 @@
 package dev.spearhead.pluskey.ui.home
 
+import android.os.SystemClock
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,15 +18,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -34,7 +37,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,15 +53,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import dev.spearhead.pluskey.R
+import dev.spearhead.pluskey.backend.logcat.LogcatBackendState
 import dev.spearhead.pluskey.core.model.BackendStatus
 import dev.spearhead.pluskey.core.model.BackendType
 import dev.spearhead.pluskey.core.model.GestureMapping
 import dev.spearhead.pluskey.core.model.GestureType
 import dev.spearhead.pluskey.core.model.KeyAction
 import dev.spearhead.pluskey.core.model.PlusKeySettings
+import dev.spearhead.pluskey.core.model.ThemeMode
 import dev.spearhead.pluskey.ui.theme.PlusKeySpacing
 import dev.spearhead.pluskey.ui.theme.PlusKeyTheme
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,15 +73,18 @@ fun HomeScreen(
     uiState: HomeUiState,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
-    onFollowSystemTheme: () -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit,
     onToggleRemapping: (Boolean) -> Unit,
     onOpenBackend: () -> Unit,
     onSelectGesture: (GestureType) -> Unit,
     onOpenTiming: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onOpenSetup: () -> Unit = onOpenBackend,
+    onStartLogcat: () -> Unit = {},
+    onRetryLogcat: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var overflowExpanded by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -93,52 +105,32 @@ fun HomeScreen(
                     actionIconContentColor = MaterialTheme.colorScheme.onSurface,
                 ),
                 actions = {
-                    IconButton(
-                        onClick = onToggleTheme,
-                        modifier = Modifier.size(PlusKeySpacing.TouchMin),
+                    val toggleThemeLabel = stringResource(
+                        if (isDarkTheme) {
+                            R.string.cd_switch_to_light_theme
+                        } else {
+                            R.string.cd_switch_to_dark_theme
+                        },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(PlusKeySpacing.TouchMin)
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                role = Role.Button,
+                                onClickLabel = toggleThemeLabel,
+                                onLongClickLabel = stringResource(R.string.cd_theme_options),
+                                onClick = onToggleTheme,
+                                onLongClick = { showThemeDialog = true },
+                            ),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             painter = painterResource(
                                 if (isDarkTheme) R.drawable.ic_light_mode else R.drawable.ic_dark_mode,
                             ),
-                            contentDescription = stringResource(
-                                if (isDarkTheme) {
-                                    R.string.cd_switch_to_light_theme
-                                } else {
-                                    R.string.cd_switch_to_dark_theme
-                                },
-                            ),
+                            contentDescription = toggleThemeLabel,
                         )
-                    }
-                    Box {
-                        IconButton(
-                            onClick = { overflowExpanded = true },
-                            modifier = Modifier.size(PlusKeySpacing.TouchMin),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_more_vert),
-                                contentDescription = stringResource(R.string.cd_more_options),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = overflowExpanded,
-                            onDismissRequest = { overflowExpanded = false },
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = MaterialTheme.shapes.medium,
-                        ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.menu_follow_system_theme),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                },
-                                onClick = {
-                                    overflowExpanded = false
-                                    onFollowSystemTheme()
-                                },
-                            )
-                        }
                     }
                 },
             )
@@ -169,7 +161,12 @@ fun HomeScreen(
                     backend = uiState.settings.activeBackend,
                     detailOverride = uiState.statusDetailMessage,
                     configNotApplied = uiState.configNotApplied,
+                    logcatState = uiState.logcatState,
+                    remappingEnabled = uiState.settings.enabled,
                     onChangeBackend = onOpenBackend,
+                    onOpenSetup = onOpenSetup,
+                    onStartLogcat = onStartLogcat,
+                    onRetryLogcat = onRetryLogcat,
                 )
             }
 
@@ -186,6 +183,86 @@ fun HomeScreen(
                     onOpenTiming = onOpenTiming,
                     onOpenDiagnostics = onOpenDiagnostics,
                 )
+            }
+        }
+    }
+
+    if (showThemeDialog) {
+        ThemeModeDialog(
+            selectedMode = uiState.settings.themeMode,
+            onSelectMode = { mode ->
+                showThemeDialog = false
+                onSelectThemeMode(mode)
+            },
+            onDismiss = { showThemeDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun ThemeModeDialog(
+    selectedMode: ThemeMode,
+    onSelectMode: (ThemeMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val options = listOf(
+        ThemeMode.LIGHT to stringResource(R.string.theme_option_light),
+        ThemeMode.DARK to stringResource(R.string.theme_option_dark),
+        ThemeMode.SYSTEM to stringResource(R.string.theme_option_system),
+    )
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(PlusKeySpacing.GutterLg),
+                verticalArrangement = Arrangement.spacedBy(PlusKeySpacing.CardGap),
+            ) {
+                Text(
+                    text = stringResource(R.string.theme_dialog_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                ) {
+                    options.forEach { (mode, label) ->
+                        val isSelected = mode == selectedMode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = PlusKeySpacing.TouchMin)
+                                .clip(MaterialTheme.shapes.medium)
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { onSelectMode(mode) },
+                                )
+                                .padding(horizontal = PlusKeySpacing.GutterSm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(PlusKeySpacing.CardGap),
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = null,
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -255,13 +332,35 @@ private fun BackendStatusCard(
     backend: BackendType,
     detailOverride: String?,
     configNotApplied: Boolean,
+    logcatState: LogcatBackendState,
+    remappingEnabled: Boolean,
     onChangeBackend: () -> Unit,
+    onOpenSetup: () -> Unit,
+    onStartLogcat: () -> Unit,
+    onRetryLogcat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val backendLabel = when (backend) {
         BackendType.NONE -> stringResource(R.string.backend_name_none)
         BackendType.SHIZUKU -> stringResource(R.string.backend_name_shizuku)
         BackendType.LOGCAT -> stringResource(R.string.backend_name_logcat)
+    }
+
+    val retryAvailableAt = logcatState.retryAvailableAtElapsedMs
+    var retryRemainingSec by remember(retryAvailableAt) {
+        mutableIntStateOf(logcatState.retryRemainingSeconds(SystemClock.elapsedRealtime()))
+    }
+    LaunchedEffect(retryAvailableAt) {
+        if (retryAvailableAt <= 0L) {
+            retryRemainingSec = 0
+            return@LaunchedEffect
+        }
+        while (true) {
+            val remaining = logcatState.retryRemainingSeconds(SystemClock.elapsedRealtime())
+            retryRemainingSec = remaining
+            if (remaining <= 0) break
+            delay(500L)
+        }
     }
 
     val defaultDescription = when (status) {
@@ -272,7 +371,11 @@ private fun BackendStatusCard(
             BackendType.LOGCAT -> stringResource(R.string.status_desc_needs_setup_logcat)
         }
         BackendStatus.Starting -> stringResource(R.string.status_desc_starting)
-        BackendStatus.Unconfirmed -> stringResource(R.string.status_desc_unconfirmed)
+        BackendStatus.Unconfirmed -> if (backend == BackendType.LOGCAT) {
+            stringResource(R.string.logcat_hint_unconfirmed)
+        } else {
+            stringResource(R.string.status_desc_unconfirmed)
+        }
         BackendStatus.Listening -> stringResource(R.string.status_desc_listening)
         BackendStatus.Stopped -> stringResource(R.string.status_desc_stopped)
         BackendStatus.StopUnconfirmed -> stringResource(R.string.status_desc_stop_unconfirmed)
@@ -321,8 +424,78 @@ private fun BackendStatusCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(PlusKeySpacing.GutterSm, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (backend == BackendType.LOGCAT && remappingEnabled) {
+                    when (status) {
+                        BackendStatus.Unconfirmed -> {
+                            Button(
+                                onClick = onRetryLogcat,
+                                enabled = retryRemainingSec == 0,
+                                shape = CircleShape,
+                                modifier = Modifier.heightIn(min = PlusKeySpacing.TouchMin),
+                            ) {
+                                Text(
+                                    text = if (retryRemainingSec > 0) {
+                                        stringResource(R.string.home_retry_logcat_wait, retryRemainingSec)
+                                    } else {
+                                        stringResource(R.string.home_retry_logcat)
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+
+                        BackendStatus.Stopped,
+                        BackendStatus.Error,
+                        -> {
+                            val needsCooldown = logcatState.lastStartElapsedMs > 0L && retryRemainingSec > 0
+                            Button(
+                                onClick = if (logcatState.lastStartElapsedMs > 0L) onRetryLogcat else onStartLogcat,
+                                enabled = !needsCooldown,
+                                shape = CircleShape,
+                                modifier = Modifier.heightIn(min = PlusKeySpacing.TouchMin),
+                            ) {
+                                Text(
+                                    text = if (needsCooldown) {
+                                        stringResource(R.string.home_retry_logcat_wait, retryRemainingSec)
+                                    } else if (logcatState.stoppedUnexpectedly) {
+                                        stringResource(R.string.home_resume_logcat)
+                                    } else {
+                                        stringResource(R.string.home_start_logcat)
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+
+                        BackendStatus.NeedsSetup -> {
+                            TextButton(
+                                onClick = onOpenSetup,
+                                modifier = Modifier.heightIn(min = PlusKeySpacing.TouchMin),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.home_open_setup),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+
+                        else -> Unit
+                    }
+                } else if (status == BackendStatus.NeedsSetup && backend != BackendType.NONE) {
+                    TextButton(
+                        onClick = onOpenSetup,
+                        modifier = Modifier.heightIn(min = PlusKeySpacing.TouchMin),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_open_setup),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+
                 TextButton(
                     onClick = onChangeBackend,
                     modifier = Modifier.heightIn(min = PlusKeySpacing.TouchMin),
@@ -618,7 +791,7 @@ fun HomeScreenLightListeningPreview() {
             ),
             isDarkTheme = false,
             onToggleTheme = {},
-            onFollowSystemTheme = {},
+            onSelectThemeMode = {},
             onToggleRemapping = {},
             onOpenBackend = {},
             onSelectGesture = {},
@@ -639,7 +812,7 @@ fun HomeScreenDarkUnconfirmedPreview() {
             ),
             isDarkTheme = true,
             onToggleTheme = {},
-            onFollowSystemTheme = {},
+            onSelectThemeMode = {},
             onToggleRemapping = {},
             onOpenBackend = {},
             onSelectGesture = {},

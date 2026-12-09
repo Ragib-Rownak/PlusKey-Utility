@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.spearhead.pluskey.R
+import dev.spearhead.pluskey.backend.logcat.LogcatBackendState
 import dev.spearhead.pluskey.backend.shizuku.ShizukuBackendState
 import dev.spearhead.pluskey.backend.shizuku.ShizukuEnvironmentState
 import dev.spearhead.pluskey.core.model.BackendStatus
@@ -64,10 +65,12 @@ fun BackendScreen(
     onSelectBackend: (BackendType) -> Unit,
     onOpenSetupGuide: (SetupTab) -> Unit,
     onNavigateBack: () -> Unit,
+    logcatState: LogcatBackendState = LogcatBackendState(),
     modifier: Modifier = Modifier,
 ) {
     val shizukuSelected = activeBackend == BackendType.SHIZUKU
     val logcatSelected = activeBackend == BackendType.LOGCAT
+    val logcatBlockedByShizuku = shizukuState.status == BackendStatus.StopUnconfirmed
 
     val shizukuChecks = buildCascadingShizukuChecks(
         shizukuState = shizukuState,
@@ -79,6 +82,16 @@ fun BackendScreen(
         uidFix = stringResource(R.string.backend_check_shell_uid_fix),
         buttonLabel = stringResource(R.string.backend_check_button_found),
         buttonFix = shizukuState.errorMessage ?: stringResource(R.string.backend_check_button_found_fix),
+    )
+
+    val logcatChecks = buildCascadingLogcatChecks(
+        logcatState = logcatState,
+        readLogsLabel = stringResource(R.string.backend_check_log_permission),
+        readLogsFix = stringResource(R.string.backend_check_log_permission_fix),
+        notifLabel = stringResource(R.string.backend_check_log_notifications),
+        notifFix = stringResource(R.string.backend_check_log_notifications_fix),
+        sessionLabel = stringResource(R.string.backend_check_log_session),
+        sessionFix = logcatState.errorMessage ?: stringResource(R.string.backend_check_log_session_fix),
     )
 
     Scaffold(
@@ -165,25 +178,15 @@ fun BackendScreen(
                 onSetupClick = { onOpenSetupGuide(SetupTab.SHIZUKU) },
             )
 
-            // Logcat stays unavailable until S2 log capture and M5 (AGENTS.md §8.3).
             BackendOptionCard(
                 title = stringResource(R.string.backend_name_logcat),
                 subtitle = stringResource(R.string.backend_logcat_subtitle),
                 selected = logcatSelected,
-                enabled = false,
+                enabled = !logcatBlockedByShizuku,
                 isDarkTheme = isDarkTheme,
-                checks = listOf(
-                    RequirementItem(
-                        title = stringResource(R.string.backend_check_log_permission),
-                        state = CheckRowState.WAITING,
-                    ),
-                    RequirementItem(
-                        title = stringResource(R.string.backend_check_log_session),
-                        state = CheckRowState.WAITING,
-                    ),
-                ),
-                warningBannerText = "${stringResource(R.string.backend_logcat_warning)} ${stringResource(R.string.backend_logcat_unavailable)}",
-                onClick = {},
+                checks = logcatChecks,
+                warningBannerText = stringResource(R.string.backend_logcat_warning),
+                onClick = { onSelectBackend(BackendType.LOGCAT) },
                 onSetupClick = { onOpenSetupGuide(SetupTab.LOGCAT) },
             )
 
@@ -472,6 +475,42 @@ private fun buildCascadingShizukuChecks(
     }
 
     return listOf(step1, step2, step3, step4)
+}
+
+private fun buildCascadingLogcatChecks(
+    logcatState: LogcatBackendState,
+    readLogsLabel: String,
+    readLogsFix: String,
+    notifLabel: String,
+    notifFix: String,
+    sessionLabel: String,
+    sessionFix: String,
+): List<RequirementItem> {
+    val readLogsOk = logcatState.readLogsGranted
+    val notifOk = readLogsOk && logcatState.notificationsAllowed
+    val sessionOk = notifOk && logcatState.status.isConfirmedListening
+
+    val step1 = if (readLogsOk) {
+        RequirementItem(readLogsLabel, CheckRowState.PASSED)
+    } else {
+        RequirementItem(readLogsLabel, CheckRowState.FAILED, readLogsFix)
+    }
+
+    val step2 = when {
+        !readLogsOk -> RequirementItem(notifLabel, CheckRowState.WAITING)
+        notifOk -> RequirementItem(notifLabel, CheckRowState.PASSED)
+        else -> RequirementItem(notifLabel, CheckRowState.FAILED, notifFix)
+    }
+
+    val step3 = when {
+        !notifOk -> RequirementItem(sessionLabel, CheckRowState.WAITING)
+        sessionOk -> RequirementItem(sessionLabel, CheckRowState.PASSED)
+        logcatState.status == BackendStatus.Error || logcatState.unrecognizedLineSeen ->
+            RequirementItem(sessionLabel, CheckRowState.FAILED, sessionFix)
+        else -> RequirementItem(sessionLabel, CheckRowState.WAITING)
+    }
+
+    return listOf(step1, step2, step3)
 }
 
 @Preview(name = "Backend — Dark (Shizuku Waiting)", showSystemUi = true, widthDp = 390, heightDp = 844)

@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import dev.spearhead.pluskey.actions.ActionResult
 import dev.spearhead.pluskey.actions.AppActionExecutor
+import dev.spearhead.pluskey.backend.logcat.LogcatBackend
+import dev.spearhead.pluskey.backend.logcat.LogcatBackendState
 import dev.spearhead.pluskey.backend.shizuku.ShellActionExecutor
 import dev.spearhead.pluskey.backend.shizuku.ShizukuBackend
 import dev.spearhead.pluskey.backend.shizuku.ShizukuBackendState
@@ -35,6 +37,7 @@ data class HomeUiState(
     val configNotApplied: Boolean = false,
     val brokenGestures: Set<GestureType> = emptySet(),
     val shizukuState: ShizukuBackendState = ShizukuBackendState(),
+    val logcatState: LogcatBackendState = LogcatBackendState(),
     val setupChecklist: SetupChecklistState = SetupChecklistState(),
 )
 
@@ -48,6 +51,7 @@ class HomeViewModel(
     private val installedAppsRepository: InstalledAppsRepository,
     private val appActionExecutor: AppActionExecutor,
     private val shizukuBackend: ShizukuBackend,
+    private val logcatBackend: LogcatBackend,
 ) : ViewModel() {
 
     private val _pickerAppsState = MutableStateFlow(PickerAppsState())
@@ -61,7 +65,14 @@ class HomeViewModel(
         refreshInstalledApps()
         viewModelScope.launch {
             settingsRepository.settings.collect { settings ->
-                shizukuBackend.reconcile(settings)
+                // Enforce one backend at a time: always stop inactive backend first (AGENTS.md §3).
+                if (settings.activeBackend == BackendType.SHIZUKU && settings.enabled) {
+                    logcatBackend.reconcileSettings(settings)
+                    shizukuBackend.reconcile(settings)
+                } else {
+                    shizukuBackend.reconcile(settings)
+                    logcatBackend.reconcileSettings(settings)
+                }
             }
         }
     }
@@ -69,9 +80,10 @@ class HomeViewModel(
     val uiState: StateFlow<HomeUiState> = combine(
         settingsRepository.settings,
         shizukuBackend.state,
+        logcatBackend.state,
         _pickerAppsState,
         settingsRepository.setupChecklist,
-    ) { settings, shizukuState, appsState, setupChecklist ->
+    ) { settings, shizukuState, logcatState, appsState, setupChecklist ->
         val broken = if (appsState.isLoading) {
             emptySet()
         } else {
@@ -91,18 +103,21 @@ class HomeViewModel(
             !settings.enabled -> BackendStatus.Disabled
             settings.activeBackend == BackendType.NONE -> BackendStatus.NeedsSetup
             settings.activeBackend == BackendType.SHIZUKU -> shizukuState.status
+            settings.activeBackend == BackendType.LOGCAT -> logcatState.status
             else -> BackendStatus.NeedsSetup
         }
 
-        val detailMessage = when (honestStatus) {
-            BackendStatus.Error,
-            BackendStatus.StopUnconfirmed,
-            -> shizukuState.errorMessage
-            BackendStatus.NeedsSetup -> if (settings.activeBackend == BackendType.SHIZUKU) {
-                shizukuState.errorMessage
-            } else {
-                null
-            }
+        val detailMessage = when {
+            honestStatus == BackendStatus.StopUnconfirmed -> shizukuState.errorMessage
+            settings.activeBackend == BackendType.SHIZUKU &&
+                honestStatus in setOf(BackendStatus.Error, BackendStatus.NeedsSetup) -> shizukuState.errorMessage
+            settings.activeBackend == BackendType.LOGCAT &&
+                honestStatus in setOf(
+                    BackendStatus.Error,
+                    BackendStatus.NeedsSetup,
+                    BackendStatus.Stopped,
+                    BackendStatus.Unconfirmed,
+                ) -> logcatState.errorMessage
             else -> null
         }
 
@@ -115,6 +130,7 @@ class HomeViewModel(
                 shizukuState.configNotApplied,
             brokenGestures = broken,
             shizukuState = shizukuState,
+            logcatState = logcatState,
             setupChecklist = setupChecklist,
         )
     }.stateIn(
@@ -125,6 +141,7 @@ class HomeViewModel(
 
     fun onForegrounded() {
         shizukuBackend.onAppForegrounded()
+        logcatBackend.refreshEnvironment()
         refreshInstalledApps()
     }
 
@@ -138,16 +155,74 @@ class HomeViewModel(
         }
     }
 
-    fun setRemappingEnabled(enabled: Boolean) {
+    fun setRemappingEnabled(
+        enabled: Boolean,
+        isActivityResumedAndFocused: Boolean = false,
+    ) {
+        val currentSettings = uiState.value.settings
+        if (enabled && currentSettings.activeBackend == BackendType.LOGCAT) {
+            val shizukuBlocking = isShizukuBlockingLogcat()
+            val nextSettings = currentSettings.copy(enabled = true)
+            viewModelScope.launch {
+                settingsRepository.setEnabled(true)
+            }
+            // User explicitly tapped the master switch while foregrounded: start Logcat immediately.
+            logcatBackend.startOrRetryFromForegroundUserTap(
+                isActivityResumedAndFocused = isActivityResumedAndFocused,
+                shizukuBlocking = shizukuBlocking,
+                isRetry = false,
+                settings = nextSettings,
+            )
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setEnabled(enabled)
         }
     }
 
     fun selectBackend(backend: BackendType) {
+        if (backend == BackendType.LOGCAT && isShizukuBlockingLogcat()) {
+            logcatBackend.refreshEnvironment()
+            return
+        }
         viewModelScope.launch {
             settingsRepository.setActiveBackend(backend)
         }
+    }
+
+    fun startOrRetryLogcatFromForegroundTap(
+        isActivityResumedAndFocused: Boolean,
+        isRetry: Boolean,
+    ) {
+        val shizukuBlocking = isShizukuBlockingLogcat()
+        val currentSettings = uiState.value.settings
+        val targetSettings = currentSettings.copy(
+            activeBackend = BackendType.LOGCAT,
+            enabled = true,
+        )
+        if (!shizukuBlocking &&
+            (currentSettings.activeBackend != BackendType.LOGCAT || !currentSettings.enabled)
+        ) {
+            viewModelScope.launch {
+                if (currentSettings.activeBackend != BackendType.LOGCAT) {
+                    settingsRepository.setActiveBackend(BackendType.LOGCAT)
+                }
+                if (!currentSettings.enabled) {
+                    settingsRepository.setEnabled(true)
+                }
+            }
+        }
+        logcatBackend.startOrRetryFromForegroundUserTap(
+            isActivityResumedAndFocused = isActivityResumedAndFocused,
+            shizukuBlocking = shizukuBlocking,
+            isRetry = isRetry,
+            settings = targetSettings,
+        )
+    }
+
+    private fun isShizukuBlockingLogcat(): Boolean {
+        val shizuku = shizukuBackend.state.value
+        return shizuku.status == BackendStatus.StopUnconfirmed || shizuku.daemonMayBeAlive
     }
 
     fun setStockPlusKeyNoneConfirmed(confirmed: Boolean) {
@@ -220,14 +295,12 @@ class HomeViewModel(
 
     fun toggleTheme(isCurrentlyDark: Boolean) {
         val nextMode = if (isCurrentlyDark) ThemeMode.LIGHT else ThemeMode.DARK
-        viewModelScope.launch {
-            settingsRepository.setThemeMode(nextMode)
-        }
+        setThemeMode(nextMode)
     }
 
-    fun followSystemTheme() {
+    fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
-            settingsRepository.clearThemeOverride()
+            settingsRepository.setThemeMode(mode)
         }
     }
 
@@ -241,6 +314,7 @@ class HomeViewModel(
         private val installedAppsRepository: InstalledAppsRepository,
         private val appActionExecutor: AppActionExecutor,
         private val shizukuBackend: ShizukuBackend,
+        private val logcatBackend: LogcatBackend,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -252,6 +326,7 @@ class HomeViewModel(
                 installedAppsRepository = installedAppsRepository,
                 appActionExecutor = appActionExecutor,
                 shizukuBackend = shizukuBackend,
+                logcatBackend = logcatBackend,
             ) as T
         }
     }
