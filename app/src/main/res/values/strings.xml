@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PlusKey Utility</string>
+
+    <!-- Top app bar & theme menu -->
+    <string name="cd_navigate_up">Navigate up</string>
+    <string name="cd_switch_to_light_theme">Switch to light theme</string>
+    <string name="cd_switch_to_dark_theme">Switch to dark theme</string>
+    <string name="cd_more_options">More options</string>
+    <string name="menu_follow_system_theme">Follow system theme</string>
+    <string name="menu_preview_status">Preview status: %1$s</string>
+
+    <!-- Master toggle card -->
+    <string name="home_remapping_title">Remapping</string>
+    <string name="home_remapping_subtitle">Turn off to restore the stock button</string>
+
+    <!-- Status card -->
+    <string name="home_backend_line">Backend: %1$s</string>
+    <string name="backend_name_none">None</string>
+    <string name="backend_name_shizuku">Shizuku</string>
+    <string name="backend_name_logcat">Logcat</string>
+    <string name="home_change_backend">Change backend</string>
+    <string name="home_open_setup">Open set up</string>
+    <string name="home_config_not_applied">Settings pending: daemon has not applied the latest change yet.</string>
+
+    <!-- Status chip labels (AGENTS.md §5: green only for Listening) -->
+    <string name="status_chip_disabled">Disabled</string>
+    <string name="status_chip_needs_setup">Needs setup</string>
+    <string name="status_chip_starting">Starting</string>
+    <string name="status_chip_unconfirmed">Unconfirmed</string>
+    <string name="status_chip_ready">Ready</string>
+    <string name="status_chip_problem">Problem</string>
+
+    <!-- Status descriptions -->
+    <string name="status_desc_disabled">Remapping is turned off.</string>
+    <string name="status_desc_needs_setup_none">No backend selected. Choose Shizuku or Logcat to get started.</string>
+    <string name="status_desc_needs_setup_shizuku">Shizuku is not running or lacks permission. Open Set up to finish.</string>
+    <string name="status_desc_needs_setup_logcat">Logcat access is not set up. Open Backend to continue.</string>
+    <string name="status_desc_starting">Starting the backend listener.</string>
+    <string name="status_desc_unconfirmed">Reader is running. Press the Plus Key once to confirm.</string>
+    <string name="status_desc_listening">Connected and listening</string>
+    <string name="status_desc_stopped">Backend stopped. Turn Remapping on or open Backend.</string>
+    <string name="status_desc_stop_unconfirmed">Could not confirm the backend stopped. Restore Shizuku access or reboot.</string>
+    <string name="status_desc_error">Backend reported an error. Open Backend to check setup.</string>
+
+    <!-- Button actions section -->
+    <string name="home_button_actions">Button actions</string>
+    <string name="gesture_short_press">Short press</string>
+    <string name="gesture_double_press">Double press</string>
+    <string name="gesture_long_press">Press &amp; hold</string>
+    <string name="action_none">None</string>
+    <string name="action_not_set">Not set</string>
+    <string name="action_open_app_format">Open %1$s</string>
+    <string name="action_app_uninstalled_format">%1$s (app not installed)</string>
+    <string name="action_open_link">Open link</string>
+    <string name="action_open_uri_format">Open link (%1$s)</string>
+    <string name="action_media_play_pause">Play / pause</string>
+    <string name="action_media_next">Next track</string>
+    <string name="action_media_previous">Previous track</string>
+    <string name="action_toggle_dnd">Do not disturb</string>
+    <string name="action_toggle_torch">Flashlight</string>
+    <string name="action_lock_screen">Lock screen</string>
+    <string name="action_screenshot">Screenshot</string>
+
+    <!-- Action picker -->
+    <string name="picker_search_apps">Search apps</string>
+    <string name="picker_section_actions">Actions</string>
+    <string name="picker_section_apps">Apps</string>
+    <string name="picker_not_available_backend">Not available with this backend</string>
+    <string name="picker_uri_label">Link or intent URI</string>
+    <string name="picker_uri_placeholder">https://example.com</string>
+    <string name="picker_intent_preview_heading">Parsed intent</string>
+    <string name="picker_intent_action_format">Action: %1$s</string>
+    <string name="picker_intent_component_format">Component: %1$s</string>
+    <string name="picker_intent_package_format">Package: %1$s</string>
+    <string name="picker_allow_locked_title">Also run when the phone is locked</string>
+    <string name="picker_allow_locked_helper">Only for media and flashlight actions</string>
+    <string name="picker_loading_apps">Loading installed apps</string>
+    <string name="picker_empty_search">No apps match your search.</string>
+    <string name="picker_broken_app_notice">The previously selected app (%1$s) is no longer installed. Choose another action or app.</string>
+    <string name="picker_test_button">Test</string>
+    <string name="picker_save_button">Save</string>
+    <string name="picker_open_overlay_settings">Allow overlay</string>
+    <string name="picker_open_dnd_settings">Open DND access</string>
+
+    <!-- Timing screen -->
+    <string name="timing_title">Timing</string>
+    <string name="timing_long_press_title">Press &amp; hold</string>
+    <string name="timing_long_press_desc">How long to hold before it counts as a hold</string>
+    <string name="timing_double_window_title">Double press window</string>
+    <string name="timing_double_window_desc">Maximum gap between two presses</string>
+    <string name="timing_value_ms">%1$d ms</string>
+    <string name="timing_default_ms">Default: %1$d ms</string>
+    <string name="timing_reset_defaults">Reset to defaults</string>
+
+    <!-- Backend screen -->
+    <string name="backend_title">Backend</string>
+    <string name="backend_shizuku_subtitle">Reads the button directly. Needs Wireless debugging on.</string>
+    <string name="backend_logcat_subtitle">Reads the system log. Grants full log access to this app.</string>
+    <string name="backend_check_shizuku_running">Shizuku running</string>
+    <string name="backend_check_shizuku_running_fix">Start Shizuku or Nightzuku, then return here.</string>
+    <string name="backend_check_permission_granted">Permission granted</string>
+    <string name="backend_check_permission_granted_fix">Open Set up and tap Grant permission.</string>
+    <string name="backend_check_shell_uid">Shell privilege ready</string>
+    <string name="backend_check_shell_uid_fix">Shizuku must run with UID 2000 (shell) or 0.</string>
+    <string name="backend_check_button_found">Button found</string>
+    <string name="backend_check_button_found_fix">Enable Remapping so the listener can open the Plus Key device.</string>
+    <string name="backend_check_waiting">Waiting</string>
+    <string name="backend_check_log_permission">Log permission granted</string>
+    <string name="backend_check_log_session">Log access allowed this session</string>
+    <string name="backend_logcat_warning">Android asks for consent after every restart of the app. Remapping stays off until you allow it.</string>
+    <string name="backend_logcat_unavailable">Logcat backend becomes available after S2 log capture (M5).</string>
+    <string name="backend_how_to_set_up">How to set up</string>
+
+    <!-- Setup guide screen -->
+    <string name="setup_title">Set up</string>
+    <string name="setup_progress_format">%1$d of %2$d steps done</string>
+    <string name="setup_before_title">Before you start</string>
+    <string name="setup_before_checkbox">I set the stock Plus Key action to None in system settings</string>
+    <string name="setup_before_helper">Otherwise Mind Space opens too.</string>
+    <string name="setup_step_wireless_debugging_title">Turn on Wireless debugging</string>
+    <string name="setup_step_wireless_debugging_done">Wireless debugging is enabled in Developer options.</string>
+    <string name="setup_step_wireless_debugging_todo">Keep Wireless debugging on and disable Permission monitoring on ColorOS.</string>
+    <string name="setup_btn_dev_options">Open developer options</string>
+    <string name="setup_step_shizuku_title">Start Shizuku or Nightzuku</string>
+    <string name="setup_step_shizuku_done">Service is running in the background.</string>
+    <string name="setup_step_shizuku_todo">Open Nightzuku or Shizuku and start the service with legacy Shizuku wire on.</string>
+    <string name="setup_btn_open_shizuku">Open Shizuku</string>
+    <string name="setup_step_perm_title">Allow PlusKey Utility</string>
+    <string name="setup_step_perm_done">Permission granted to PlusKey Utility.</string>
+    <string name="setup_step_perm_todo">Tap the button. A Shizuku window appears. Choose Allow all the time.</string>
+    <string name="setup_step_perm_blocked">Permission was denied. Open Shizuku, find PlusKey Utility in the allowed apps list, and switch it on.</string>
+    <string name="setup_btn_grant_permission">Grant permission</string>
+    <string name="setup_step_press_title">Press the Plus Key once</string>
+    <string name="setup_step_press_desc">This checks that the app can see the button.</string>
+    <string name="setup_all_done">All set. The Plus Key now runs your actions.</string>
+    <string name="setup_shizuku_not_found">No Shizuku or Nightzuku app launcher was found. Open it manually from your home screen.</string>
+    <string name="setup_logcat_step1_title">Give log access once</string>
+    <string name="setup_logcat_step2_title">Reopen the app</string>
+    <string name="setup_logcat_step2_desc">Open PlusKey Utility again.</string>
+    <string name="setup_logcat_step3_title">Allow log access</string>
+    <string name="setup_logcat_step3_desc">Keep this screen open and tap Allow when Android asks.</string>
+    <string name="setup_logcat_cmd_grant">adb shell pm grant dev.spearhead.pluskey android.permission.READ_LOGS</string>
+    <string name="setup_logcat_cmd_stop">adb shell am force-stop dev.spearhead.pluskey</string>
+    <string name="cd_copy_command">Copy command</string>
+    <string name="setup_copied_notice">Copied to clipboard.</string>
+
+    <!-- Diagnostics screen -->
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="diagnostics_clock_warning">Some presses were dropped. The system clock may have jumped.</string>
+    <string name="diagnostics_events_received">Events received</string>
+    <string name="diagnostics_events_stale">Events dropped as stale</string>
+    <string name="diagnostics_presses_screen_off">Presses ignored (screen off)</string>
+    <string name="diagnostics_recent_events">Recent events</string>
+    <string name="diagnostics_no_events">No key events recorded in this session.</string>
+    <string name="diagnostics_versions">Versions</string>
+    <string name="diagnostics_app_version">App version</string>
+    <string name="diagnostics_android_version">Android version</string>
+    <string name="diagnostics_backend">Backend</string>
+    <string name="diagnostics_device_node">Input device</string>
+    <string name="diagnostics_copy_report">Copy report</string>
+    <string name="diagnostics_report_helper">The report contains no raw log lines.</string>
+    <string name="diagnostics_report_copied">Diagnostics report copied.</string>
+
+    <!-- Footer navigation -->
+    <string name="home_timing">Timing</string>
+    <string name="home_diagnostics">Diagnostics</string>
+</resources>
