@@ -1,5 +1,6 @@
 package dev.spearhead.pluskey
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -12,6 +13,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
@@ -23,11 +25,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.spearhead.pluskey.actions.AppActionExecutor
 import dev.spearhead.pluskey.actions.toSystemIntent
 import dev.spearhead.pluskey.backend.shizuku.ShizukuBackend
+import dev.spearhead.pluskey.core.model.BackendType
 import dev.spearhead.pluskey.core.model.GestureType
 import dev.spearhead.pluskey.core.model.ThemeMode
 import dev.spearhead.pluskey.data.InstalledAppsRepository
-import dev.spearhead.pluskey.data.SettingsRepository
-import dev.spearhead.pluskey.data.plusKeyDataStore
 import dev.spearhead.pluskey.ui.backend.BackendScreen
 import dev.spearhead.pluskey.ui.diagnostics.DiagnosticsScreen
 import dev.spearhead.pluskey.ui.home.HomeScreen
@@ -50,26 +51,43 @@ private sealed interface AppDestination {
 class MainActivity : ComponentActivity() {
 
     private val wirelessDebuggingState = mutableStateOf(false)
+    private var isActivityResumed = false
+    private var notificationPermissionRequestedOnce = false
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { _ ->
+        homeViewModel.onForegrounded()
+    }
 
     private val homeViewModel: HomeViewModel by viewModels {
-        val repo = SettingsRepository(applicationContext.plusKeyDataStore)
-        val app = applicationContext as? PlusKeyApplication
+        val app = applicationContext as PlusKeyApplication
+        val repo = app.settingsRepository
         HomeViewModel.Factory(
             settingsRepository = repo,
             installedAppsRepository = InstalledAppsRepository(applicationContext),
             appActionExecutor = AppActionExecutor(
                 context = applicationContext,
-                sharedTorchController = app?.torchController,
+                sharedTorchController = app.torchController,
             ),
             shizukuBackend = ShizukuBackend(applicationContext, repo),
+            logcatBackend = app.logcatBackend,
         )
     }
 
     override fun onResume() {
         super.onResume()
+        isActivityResumed = true
         wirelessDebuggingState.value = isWirelessDebuggingEnabled()
         homeViewModel.onForegrounded()
     }
+
+    override fun onPause() {
+        isActivityResumed = false
+        super.onPause()
+    }
+
+    private fun isResumedAndFocused(): Boolean = isActivityResumed && hasWindowFocus()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -130,9 +148,34 @@ class MainActivity : ComponentActivity() {
                             uiState = uiState,
                             isDarkTheme = isDarkTheme,
                             onToggleTheme = { homeViewModel.toggleTheme(isDarkTheme) },
-                            onFollowSystemTheme = homeViewModel::followSystemTheme,
-                            onToggleRemapping = homeViewModel::setRemappingEnabled,
+                            onSelectThemeMode = homeViewModel::setThemeMode,
+                            onToggleRemapping = { enabled ->
+                                homeViewModel.setRemappingEnabled(
+                                    enabled = enabled,
+                                    isActivityResumedAndFocused = isResumedAndFocused(),
+                                )
+                            },
                             onOpenBackend = { navigateTo(AppDestination.Backend) },
+                            onOpenSetup = {
+                                val tab = if (uiState.settings.activeBackend == BackendType.LOGCAT) {
+                                    SetupTab.LOGCAT
+                                } else {
+                                    SetupTab.SHIZUKU
+                                }
+                                navigateTo(AppDestination.SetupGuide(tab))
+                            },
+                            onStartLogcat = {
+                                homeViewModel.startOrRetryLogcatFromForegroundTap(
+                                    isActivityResumedAndFocused = isResumedAndFocused(),
+                                    isRetry = false,
+                                )
+                            },
+                            onRetryLogcat = {
+                                homeViewModel.startOrRetryLogcatFromForegroundTap(
+                                    isActivityResumedAndFocused = isResumedAndFocused(),
+                                    isRetry = true,
+                                )
+                            },
                             onSelectGesture = { gesture ->
                                 homeViewModel.clearTestResult()
                                 navigateTo(AppDestination.ActionPicker(gesture))
@@ -186,6 +229,7 @@ class MainActivity : ComponentActivity() {
                         BackendScreen(
                             activeBackend = uiState.settings.activeBackend,
                             shizukuState = uiState.shizukuState,
+                            logcatState = uiState.logcatState,
                             isDarkTheme = isDarkTheme,
                             onSelectBackend = homeViewModel::selectBackend,
                             onOpenSetupGuide = { tab -> navigateTo(AppDestination.SetupGuide(tab)) },
@@ -200,6 +244,7 @@ class MainActivity : ComponentActivity() {
                             logcatBgActivityConfirmed = uiState.setupChecklist.logcatBgActivityConfirmed,
                             logcatAutoLaunchConfirmed = uiState.setupChecklist.logcatAutoLaunchConfirmed,
                             shizukuState = uiState.shizukuState,
+                            logcatState = uiState.logcatState,
                             isDarkTheme = isDarkTheme,
                             onToggleStockNoneConfirmed = homeViewModel::setStockPlusKeyNoneConfirmed,
                             onToggleLogcatBgActivityConfirmed = homeViewModel::setLogcatBgActivityConfirmed,
@@ -208,6 +253,19 @@ class MainActivity : ComponentActivity() {
                             onOpenAppSettings = ::openAppSettings,
                             onOpenShizukuApp = ::openShizukuOrNightzuku,
                             onRequestShizukuPermission = homeViewModel::requestShizukuPermissionFromUserTap,
+                            onRequestNotificationPermission = ::requestNotificationPermissionFromTap,
+                            onStartLogcat = {
+                                homeViewModel.startOrRetryLogcatFromForegroundTap(
+                                    isActivityResumedAndFocused = isResumedAndFocused(),
+                                    isRetry = false,
+                                )
+                            },
+                            onRetryLogcat = {
+                                homeViewModel.startOrRetryLogcatFromForegroundTap(
+                                    isActivityResumedAndFocused = isResumedAndFocused(),
+                                    isRetry = true,
+                                )
+                            },
                             onCopyCommand = ::copyToClipboard,
                             onNavigateBack = ::navigateBack,
                             initialTab = screen.initialTab,
@@ -218,6 +276,7 @@ class MainActivity : ComponentActivity() {
                         DiagnosticsScreen(
                             activeBackend = uiState.settings.activeBackend,
                             shizukuState = uiState.shizukuState,
+                            logcatState = uiState.logcatState,
                             onCopyReport = ::copyToClipboard,
                             onNavigateBack = ::navigateBack,
                         )
@@ -257,6 +316,25 @@ class MainActivity : ComponentActivity() {
             }
         }
         return false
+    }
+
+    private fun requestNotificationPermissionFromTap() {
+        val perm = Manifest.permission.POST_NOTIFICATIONS
+        if (notificationPermissionRequestedOnce && !shouldShowRequestPermissionRationale(perm)) {
+            openNotificationSettings()
+            return
+        }
+        notificationPermissionRequestedOnce = true
+        notificationPermissionLauncher.launch(perm)
+    }
+
+    private fun openNotificationSettings() {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        }
+        if (runCatching { startActivity(intent) }.isFailure) {
+            openAppSettings()
+        }
     }
 
     private fun copyToClipboard(text: String) {

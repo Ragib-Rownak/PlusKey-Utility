@@ -14,6 +14,15 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
+    <!-- Backend B (Logcat) permissions (AGENTS.md §8, §11) -->
+    <uses-permission
+        android:name="android.permission.READ_LOGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Query launcher activities only — never QUERY_ALL_PACKAGES (AGENTS.md §11) -->
     <queries>
         <intent>
@@ -56,6 +65,28 @@
             android:enabled="true"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+
+        <!-- Backend B (Logcat) foreground listener service (AGENTS.md §8.4) -->
+        <service
+            android:name=".backend.logcat.LogcatListenerService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Hardware Plus Key logcat listener started on explicit foreground user consent" />
+        </service>
+
+        <!-- Posts 'Tap to resume' notification only after boot or update (AGENTS.md §8.4, §11) -->
+        <receiver
+            android:name=".backend.logcat.ResumeNotificationReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

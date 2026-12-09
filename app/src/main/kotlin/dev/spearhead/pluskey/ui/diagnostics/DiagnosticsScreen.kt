@@ -40,6 +40,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.spearhead.pluskey.BuildConfig
 import dev.spearhead.pluskey.R
+import dev.spearhead.pluskey.backend.logcat.LogcatBackendState
+import dev.spearhead.pluskey.backend.logcat.LogcatLineParser
 import dev.spearhead.pluskey.backend.shizuku.DaemonProtocol
 import dev.spearhead.pluskey.backend.shizuku.DiagnosticEvent
 import dev.spearhead.pluskey.backend.shizuku.ShizukuBackendState
@@ -58,11 +60,18 @@ fun DiagnosticsScreen(
     shizukuState: ShizukuBackendState,
     onCopyReport: (String) -> Unit,
     onNavigateBack: () -> Unit,
+    logcatState: LogcatBackendState = LogcatBackendState(),
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val copiedMessage = stringResource(R.string.diagnostics_report_copied)
+
+    val isLogcat = activeBackend == BackendType.LOGCAT
+    val eventsReceived = if (isLogcat) logcatState.eventsReceived else shizukuState.eventsReceived
+    val staleDropped = if (isLogcat) logcatState.staleDropped else shizukuState.staleDropped
+    val screenOffIgnored = if (isLogcat) logcatState.screenOffIgnored else shizukuState.screenOffIgnored
+    val recentEvents = if (isLogcat) logcatState.recentEvents else shizukuState.recentEvents
 
     val appVersionLabel = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
     val androidVersionLabel = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
@@ -72,7 +81,7 @@ fun DiagnosticsScreen(
             val apiVer = shizukuState.env.shizukuVersion?.let { "v$it" } ?: "not running"
             "Shizuku ($apiVer, svc v${DaemonProtocol.SERVICE_VERSION})"
         }
-        BackendType.LOGCAT -> stringResource(R.string.backend_name_logcat)
+        BackendType.LOGCAT -> "Logcat (-b ${LogcatLineParser.LOGCAT_BUFFER}, Down/Up)"
     }
 
     Scaffold(
@@ -121,7 +130,7 @@ fun DiagnosticsScreen(
                 ),
             verticalArrangement = Arrangement.spacedBy(PlusKeySpacing.CardGap),
         ) {
-            if (shizukuState.staleDropped > 0L) {
+            if (staleDropped > 0L) {
                 val semantic = PlusKeyTheme.semanticColors
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -151,9 +160,9 @@ fun DiagnosticsScreen(
 
             // Counters card
             CountersCard(
-                eventsReceived = shizukuState.eventsReceived,
-                staleDropped = shizukuState.staleDropped,
-                screenOffIgnored = shizukuState.screenOffIgnored,
+                eventsReceived = eventsReceived,
+                staleDropped = staleDropped,
+                screenOffIgnored = screenOffIgnored,
             )
 
             // Recent events (monospace exclusively, max 50 in memory)
@@ -174,7 +183,7 @@ fun DiagnosticsScreen(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
-                    if (shizukuState.recentEvents.isEmpty()) {
+                    if (recentEvents.isEmpty()) {
                         Text(
                             text = stringResource(R.string.diagnostics_no_events),
                             style = MaterialTheme.typography.bodyMedium,
@@ -188,7 +197,7 @@ fun DiagnosticsScreen(
                                 .padding(PlusKeySpacing.CardPad),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            for (event in shizukuState.recentEvents) {
+                            for (event in recentEvents) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -238,7 +247,7 @@ fun DiagnosticsScreen(
                     appVersion = appVersionLabel,
                     androidVersion = androidVersionLabel,
                     backendLabel = backendVersionLabel,
-                    deviceNode = shizukuState.devicePath,
+                    deviceNode = if (isLogcat) null else shizukuState.devicePath,
                 )
             }
 
@@ -253,10 +262,12 @@ fun DiagnosticsScreen(
                 Button(
                     onClick = {
                         val report = buildSanitizedReport(
+                            activeBackend = activeBackend,
                             appVersion = appVersionLabel,
                             androidVersion = androidVersionLabel,
                             backend = backendVersionLabel,
                             shizukuState = shizukuState,
+                            logcatState = logcatState,
                         )
                         onCopyReport(report)
                         scope.launch {
@@ -381,27 +392,46 @@ private fun KeyValueRow(label: String, value: String) {
 }
 
 private fun buildSanitizedReport(
+    activeBackend: BackendType,
     appVersion: String,
     androidVersion: String,
     backend: String,
     shizukuState: ShizukuBackendState,
+    logcatState: LogcatBackendState,
 ): String = buildString {
     appendLine("PlusKey Utility Diagnostics (no raw log lines)")
     appendLine("App: $appVersion")
     appendLine("Android: $androidVersion")
     appendLine("Backend: $backend")
-    appendLine("Status: ${shizukuState.status.name}")
-    appendLine("Shizuku UID: ${shizukuState.env.uid ?: "none"}")
-    appendLine("Input device: ${shizukuState.devicePath ?: "none"}")
-    appendLine("Config revision: applied=${shizukuState.appliedConfigRevision} expected=${shizukuState.expectedConfigRevision}")
-    appendLine("Counters: received=${shizukuState.eventsReceived}, stale=${shizukuState.staleDropped}, screenOff=${shizukuState.screenOffIgnored}")
-    if (!shizukuState.errorMessage.isNullOrBlank()) {
-        appendLine("Last error: ${shizukuState.errorMessage}")
-    }
-    if (shizukuState.recentEvents.isNotEmpty()) {
-        appendLine("Recent parsed events:")
-        for (ev in shizukuState.recentEvents) {
-            appendLine("  ${ev.timeText} ${ev.edge} ${ev.result}")
+    if (activeBackend == BackendType.LOGCAT) {
+        appendLine("Status: ${logcatState.status.name}")
+        appendLine("READ_LOGS granted: ${logcatState.readLogsGranted}")
+        appendLine("Notifications allowed: ${logcatState.notificationsAllowed}")
+        appendLine("Session running: ${logcatState.sessionRunning}")
+        appendLine("Counters: received=${logcatState.eventsReceived}, stale=${logcatState.staleDropped}, screenOff=${logcatState.screenOffIgnored}")
+        if (!logcatState.errorMessage.isNullOrBlank()) {
+            appendLine("Last error: ${logcatState.errorMessage}")
+        }
+        if (logcatState.recentEvents.isNotEmpty()) {
+            appendLine("Recent parsed events:")
+            for (ev in logcatState.recentEvents) {
+                appendLine("  ${ev.timeText} ${ev.edge} ${ev.result}")
+            }
+        }
+    } else {
+        appendLine("Status: ${shizukuState.status.name}")
+        appendLine("Shizuku UID: ${shizukuState.env.uid ?: "none"}")
+        appendLine("Input device: ${shizukuState.devicePath ?: "none"}")
+        appendLine("Config revision: applied=${shizukuState.appliedConfigRevision} expected=${shizukuState.expectedConfigRevision}")
+        appendLine("Counters: received=${shizukuState.eventsReceived}, stale=${shizukuState.staleDropped}, screenOff=${shizukuState.screenOffIgnored}")
+        if (!shizukuState.errorMessage.isNullOrBlank()) {
+            appendLine("Last error: ${shizukuState.errorMessage}")
+        }
+        if (shizukuState.recentEvents.isNotEmpty()) {
+            appendLine("Recent parsed events:")
+            for (ev in shizukuState.recentEvents) {
+                appendLine("  ${ev.timeText} ${ev.edge} ${ev.result}")
+            }
         }
     }
 }
