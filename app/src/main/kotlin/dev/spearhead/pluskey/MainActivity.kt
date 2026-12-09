@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -52,10 +53,14 @@ class MainActivity : ComponentActivity() {
 
     private val homeViewModel: HomeViewModel by viewModels {
         val repo = SettingsRepository(applicationContext.plusKeyDataStore)
+        val app = applicationContext as? PlusKeyApplication
         HomeViewModel.Factory(
             settingsRepository = repo,
             installedAppsRepository = InstalledAppsRepository(applicationContext),
-            appActionExecutor = AppActionExecutor(applicationContext),
+            appActionExecutor = AppActionExecutor(
+                context = applicationContext,
+                sharedTorchController = app?.torchController,
+            ),
             shizukuBackend = ShizukuBackend(applicationContext, repo),
         )
     }
@@ -191,11 +196,16 @@ class MainActivity : ComponentActivity() {
                     is AppDestination.SetupGuide -> {
                         SetupGuideScreen(
                             wirelessDebuggingEnabled = wirelessDebuggingEnabled,
-                            stockNoneConfirmed = uiState.stockPlusKeyNoneConfirmed,
+                            stockNoneConfirmed = uiState.setupChecklist.stockPlusKeyNoneConfirmed,
+                            logcatBgActivityConfirmed = uiState.setupChecklist.logcatBgActivityConfirmed,
+                            logcatAutoLaunchConfirmed = uiState.setupChecklist.logcatAutoLaunchConfirmed,
                             shizukuState = uiState.shizukuState,
                             isDarkTheme = isDarkTheme,
                             onToggleStockNoneConfirmed = homeViewModel::setStockPlusKeyNoneConfirmed,
+                            onToggleLogcatBgActivityConfirmed = homeViewModel::setLogcatBgActivityConfirmed,
+                            onToggleLogcatAutoLaunchConfirmed = homeViewModel::setLogcatAutoLaunchConfirmed,
                             onOpenDeveloperOptions = ::openDeveloperOptions,
+                            onOpenAppSettings = ::openAppSettings,
                             onOpenShizukuApp = ::openShizukuOrNightzuku,
                             onRequestShizukuPermission = homeViewModel::requestShizukuPermissionFromUserTap,
                             onCopyCommand = ::copyToClipboard,
@@ -224,6 +234,16 @@ class MainActivity : ComponentActivity() {
     private fun openDeveloperOptions() {
         val devIntent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
         if (runCatching { startActivity(devIntent) }.isFailure) {
+            runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+    }
+
+    private fun openAppSettings() {
+        val detailsIntent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null),
+        )
+        if (runCatching { startActivity(detailsIntent) }.isFailure) {
             runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
     }

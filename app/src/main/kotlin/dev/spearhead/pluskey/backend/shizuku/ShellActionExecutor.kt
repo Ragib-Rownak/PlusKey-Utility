@@ -2,6 +2,7 @@ package dev.spearhead.pluskey.backend.shizuku
 
 import dev.spearhead.pluskey.actions.ActionResult
 import dev.spearhead.pluskey.actions.AppActionExecutor
+import dev.spearhead.pluskey.actions.TorchActionReceiver
 import dev.spearhead.pluskey.actions.UriValidationResult
 import dev.spearhead.pluskey.actions.UriValidator
 import dev.spearhead.pluskey.core.engine.ActionSupportChecker
@@ -36,12 +37,7 @@ class ShellActionExecutor(
         KeyAction.MediaNext -> runInputKeyevent(87, "Next track")
         KeyAction.MediaPrevious -> runInputKeyevent(88, "Previous track")
         KeyAction.ToggleDnd -> executeToggleDnd()
-        KeyAction.ToggleTorch -> ActionResult.Failure(
-            whatHappened = "Flashlight is not available with Shizuku yet.",
-            why = "Shell flashlight control is unverified on this device (S10).",
-            fix = "Use another action or wait until S10 verifies a shell path.",
-        )
-
+        KeyAction.ToggleTorch -> executeToggleTorch()
         KeyAction.LockScreen -> runInputKeyevent(223, "Lock screen")
         KeyAction.Screenshot -> runInputKeyevent(120, "Screenshot")
     }
@@ -176,6 +172,30 @@ class ShellActionExecutor(
         }
     }
 
+    private fun executeToggleTorch(): ActionResult {
+        val component = "$ownPackageName/${TorchActionReceiver.COMPONENT_CLASS_NAME}"
+        val res = runCommand(
+            listOf(
+                "am",
+                "broadcast",
+                "--user",
+                "current",
+                "-a",
+                TorchActionReceiver.ACTION_TOGGLE_TORCH,
+                "-n",
+                component,
+            ),
+        )
+        if (!res.succeeded) {
+            return ActionResult.Failure(
+                whatHappened = "Could not toggle flashlight.",
+                why = res.errorSummary,
+                fix = "Check that Shizuku has shell privileges and PlusKey Utility is installed.",
+            )
+        }
+        return parseTorchBroadcastResult(res.stdout)
+    }
+
     private data class CommandOutput(
         val exitCode: Int,
         val stdout: String,
@@ -251,14 +271,45 @@ class ShellActionExecutor(
 
         /**
          * Actions supported by Backend A (Shizuku).
-         * ToggleTorch stays hidden/disabled until S10 proves a working shell path (AGENTS.md §9).
+         * ToggleTorch routes through the DUMP-protected [TorchActionReceiver] (AGENTS.md §11, S10).
          */
         val SHIZUKU_SUPPORTED_ACTIONS = ActionSupportChecker { action ->
-            when (action) {
-                KeyAction.None,
-                KeyAction.ToggleTorch,
-                -> false
-                else -> true
+            action != KeyAction.None
+        }
+
+        private val BROADCAST_RESULT_REGEX = Regex(
+            """Broadcast completed:\s*result=(-?\d+)(?:,\s*data="(.*)")?""",
+        )
+
+        fun parseTorchBroadcastResult(stdout: String): ActionResult {
+            val match = stdout.lineSequence()
+                .mapNotNull { BROADCAST_RESULT_REGEX.find(it.trim()) }
+                .lastOrNull()
+                ?: return ActionResult.Failure(
+                    whatHappened = "Could not toggle flashlight.",
+                    why = "Broadcast completed without a receiver result.",
+                    fix = "Open PlusKey Utility and allow background activity if ColorOS froze it.",
+                )
+
+            val resultCode = match.groupValues[1].toIntOrNull() ?: 0
+            val data = match.groupValues.getOrNull(2)?.takeIf { it.isNotBlank() }
+
+            return when (resultCode) {
+                TorchActionReceiver.RESULT_SUCCESS -> ActionResult.Success(
+                    data ?: "Flashlight toggled.",
+                )
+
+                TorchActionReceiver.RESULT_FAILURE -> ActionResult.Failure(
+                    whatHappened = "Could not toggle flashlight.",
+                    why = data ?: "Flashlight receiver rejected the request.",
+                    fix = "Check that Remapping is on with Shizuku active and the flash is not in use.",
+                )
+
+                else -> ActionResult.Failure(
+                    whatHappened = "Could not toggle flashlight.",
+                    why = "PlusKey Utility did not receive the flashlight broadcast (result=$resultCode).",
+                    fix = "Open PlusKey Utility and allow background activity if ColorOS froze it.",
+                )
             }
         }
 

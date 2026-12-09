@@ -33,6 +33,12 @@ data class DaemonPersistenceState(
     val bootCount: Int = -1,
 )
 
+data class SetupChecklistState(
+    val stockPlusKeyNoneConfirmed: Boolean = false,
+    val logcatBgActivityConfirmed: Boolean = false,
+    val logcatAutoLaunchConfirmed: Boolean = false,
+)
+
 class SettingsRepository(
     private val dataStore: DataStore<Preferences>,
 ) {
@@ -70,11 +76,17 @@ class SettingsRepository(
             )
         }
 
-    val stockPlusKeyNoneConfirmed: Flow<Boolean> = dataStore.data
+    val setupChecklist: Flow<SetupChecklistState> = dataStore.data
         .catch { error ->
             if (error is IOException) emit(emptyPreferences()) else throw error
         }
-        .map { prefs -> prefs[KEY_STOCK_PLUS_KEY_NONE_CONFIRMED] ?: false }
+        .map { prefs ->
+            SetupChecklistState(
+                stockPlusKeyNoneConfirmed = prefs[KEY_STOCK_PLUS_KEY_NONE_CONFIRMED] ?: false,
+                logcatBgActivityConfirmed = prefs[KEY_LOGCAT_BG_ACTIVITY_CONFIRMED] ?: false,
+                logcatAutoLaunchConfirmed = prefs[KEY_LOGCAT_AUTO_LAUNCH_CONFIRMED] ?: false,
+            )
+        }
 
     suspend fun setEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
@@ -104,6 +116,18 @@ class SettingsRepository(
     suspend fun setStockPlusKeyNoneConfirmed(confirmed: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_STOCK_PLUS_KEY_NONE_CONFIRMED] = confirmed
+        }
+    }
+
+    suspend fun setLogcatBgActivityConfirmed(confirmed: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_LOGCAT_BG_ACTIVITY_CONFIRMED] = confirmed
+        }
+    }
+
+    suspend fun setLogcatAutoLaunchConfirmed(confirmed: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_LOGCAT_AUTO_LAUNCH_CONFIRMED] = confirmed
         }
     }
 
@@ -214,5 +238,7 @@ class SettingsRepository(
         val KEY_DAEMON_MAY_BE_ALIVE = booleanPreferencesKey("daemon_may_be_alive")
         val KEY_DAEMON_BOOT_COUNT = intPreferencesKey("daemon_boot_count")
         val KEY_STOCK_PLUS_KEY_NONE_CONFIRMED = booleanPreferencesKey("stock_plus_key_none_confirmed")
+        val KEY_LOGCAT_BG_ACTIVITY_CONFIRMED = booleanPreferencesKey("logcat_bg_activity_confirmed")
+        val KEY_LOGCAT_AUTO_LAUNCH_CONFIRMED = booleanPreferencesKey("logcat_auto_launch_confirmed")
     }
 }

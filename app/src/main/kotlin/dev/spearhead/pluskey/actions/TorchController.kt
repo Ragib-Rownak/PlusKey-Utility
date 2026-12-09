@@ -4,10 +4,11 @@ import android.content.Context
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
-import android.os.Handler
-import android.os.Looper
 import java.io.Closeable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -21,21 +22,27 @@ class TorchController(
     private val cameraManager = context.getSystemService(CameraManager::class.java)
     private val torchStates = ConcurrentHashMap<String, Boolean>()
     private val registered = AtomicBoolean(false)
+    private val initialStateLatch = CountDownLatch(1)
+    private val callbackExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "pluskey-torch-cb").apply { isDaemon = true }
+    }
 
     private val callback = object : CameraManager.TorchCallback() {
         override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
             torchStates[cameraId] = enabled
+            initialStateLatch.countDown()
         }
 
         override fun onTorchModeUnavailable(cameraId: String) {
             torchStates.remove(cameraId)
+            initialStateLatch.countDown()
         }
     }
 
     fun startTracking() {
         val manager = cameraManager ?: return
         if (registered.compareAndSet(false, true)) {
-            manager.registerTorchCallback(callback, Handler(Looper.getMainLooper()))
+            manager.registerTorchCallback(callbackExecutor, callback)
         }
     }
 
@@ -46,6 +53,7 @@ class TorchController(
         }
     }
 
+    @Synchronized
     fun toggle(): ActionResult {
         val manager = cameraManager ?: return ActionResult.Failure(
             whatHappened = "Could not access flashlight.",
@@ -60,6 +68,14 @@ class TorchController(
             why = "No camera with a flash unit was found.",
             fix = "Try another action.",
         )
+
+        // On cold start (e.g. TorchActionReceiver), wait briefly for the initial TorchCallback
+        // delivery so we invert the real current torch state rather than assuming off.
+        if (!torchStates.containsKey(cameraId)) {
+            runCatching {
+                initialStateLatch.await(INITIAL_CALLBACK_WAIT_MS, TimeUnit.MILLISECONDS)
+            }
+        }
 
         val currentlyEnabled = torchStates[cameraId] ?: false
         val nextEnabled = !currentlyEnabled
@@ -103,5 +119,9 @@ class TorchController(
         } catch (_: CameraAccessException) {
             null
         }
+    }
+
+    private companion object {
+        const val INITIAL_CALLBACK_WAIT_MS = 400L
     }
 }

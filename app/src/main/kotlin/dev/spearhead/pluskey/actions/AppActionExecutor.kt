@@ -18,17 +18,21 @@ import java.io.Closeable
  */
 class AppActionExecutor(
     private val context: Context,
+    private val sharedTorchController: TorchController? = null,
 ) : Closeable {
 
     private val appContext = context.applicationContext
-    private val torchController = TorchController(appContext)
+    private val ownsTorchController = sharedTorchController == null
+    private val torchController = sharedTorchController ?: TorchController(appContext)
 
     fun startTracking() {
         torchController.startTracking()
     }
 
     override fun close() {
-        torchController.close()
+        if (ownsTorchController) {
+            torchController.close()
+        }
     }
 
     fun execute(action: KeyAction): ActionResult = when (action) {

@@ -230,9 +230,9 @@ If a spike fails with no working fallback, stop and report. Never work around a 
   - S5: Screen/lock detection in `ListenerUserService` works across screen off/AOD, locked, and unlocked states.
   - S6: All 3 gestures work with PlusKey Utility swiped away from recents; revoking permission stops firing within ~1–2 s.
   - S7: Wireless debugging ON alone works on ColorOS 16 even with USB debugging OFF.
-  - S10 (DND): Shell `zen_mode` + `cmd notification set_dnd priority/off` works as intended on ColorOS 16. (Torch via shell still unverified/disabled pending DUMP-protected `ActionReceiver` decision.)
+  - S10 (DND & Torch): Shell `zen_mode` + `cmd notification set_dnd priority/off` works as intended on ColorOS 16. Shell `am broadcast` -> `DUMP`-protected `TorchActionReceiver` -> `TorchController` (`CameraManager.setTorchMode` + `TorchCallback`) verified working across Test, swipe-away, lock-screen allow/block, screen-off block, and even after Force Stop of PlusKey Utility.
   - S12: Shell `am start --user current <intent uri>` works as intended.
-- NOT yet proven: true deep sleep delivery; S2 (Logcat line capture); S8 (reboot); S9/S11 (Logcat grant & background launch); S10 Torch via shell/receiver.
+- NOT yet proven: true deep sleep delivery (10-min sleep test); S2 (Logcat line capture); S8 (reboot); S9/S11 (Logcat grant & background launch).
 
 ## 14. Acceptance, battery, done
 **Acceptance (each backend):** short/double/long 20 tries each with no misses or doubles; rapid presses; screen off; AOD; locked allowed and blocked; **sleep test** (press with screen off, wait 10 min unplugged, unlock: nothing fires; tap, lock, wait 10 min, unlock and press once within 1 s: exactly one SINGLE); app swiped away; reboot; app update; Nightzuku stopped and restarted (A); consent denied, background kill, 60 s retry (B); switch backends both ways; target app uninstalled; permission revoked while running.
