@@ -46,7 +46,7 @@ object DaemonProtocol {
     /**
      * MUST be incremented whenever ListenerUserService or AIDL changes (AGENTS.md §7).
      */
-    const val SERVICE_VERSION = 1
+    const val SERVICE_VERSION = 2
     const val PROTOCOL_VERSION = 1
     const val USER_SERVICE_TAG = "pluskey-listener"
     const val PROCESS_NAME_SUFFIX = "listener"

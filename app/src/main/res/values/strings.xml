@@ -135,6 +135,11 @@
     <string name="setup_step_press_desc">This checks that the app can see the button.</string>
     <string name="setup_all_done">All set. The Plus Key now runs your actions.</string>
     <string name="setup_shizuku_not_found">No Shizuku or Nightzuku app launcher was found. Open it manually from your home screen.</string>
+    <string name="setup_logcat_bg_title">Allow background running (ColorOS)</string>
+    <string name="setup_logcat_bg_activity_checkbox">I allowed background activity (unrestricted battery)</string>
+    <string name="setup_logcat_auto_launch_checkbox">I enabled auto-launch for PlusKey Utility</string>
+    <string name="setup_logcat_bg_helper">ColorOS force-stops background listeners unless both are enabled.</string>
+    <string name="setup_btn_app_settings">Open app settings</string>
     <string name="setup_logcat_step1_title">Give log access once</string>
     <string name="setup_logcat_step2_title">Reopen the app</string>
     <string name="setup_logcat_step2_desc">Open PlusKey Utility again.</string>

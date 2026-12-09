@@ -85,6 +85,11 @@ fun SetupGuideScreen(
     onCopyCommand: (String) -> Unit,
     onNavigateBack: () -> Unit,
     initialTab: SetupTab = SetupTab.SHIZUKU,
+    logcatBgActivityConfirmed: Boolean = false,
+    logcatAutoLaunchConfirmed: Boolean = false,
+    onToggleLogcatBgActivityConfirmed: (Boolean) -> Unit = {},
+    onToggleLogcatAutoLaunchConfirmed: (Boolean) -> Unit = {},
+    onOpenAppSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
@@ -280,8 +285,13 @@ fun SetupGuideScreen(
                     )
                 } else {
                     LogcatSetupTabContent(
-                        enabled = stockNoneConfirmed,
+                        stockNoneConfirmed = stockNoneConfirmed,
+                        bgActivityConfirmed = logcatBgActivityConfirmed,
+                        autoLaunchConfirmed = logcatAutoLaunchConfirmed,
                         isDarkTheme = isDarkTheme,
+                        onToggleBgActivityConfirmed = onToggleLogcatBgActivityConfirmed,
+                        onToggleAutoLaunchConfirmed = onToggleLogcatAutoLaunchConfirmed,
+                        onOpenAppSettings = onOpenAppSettings,
                         onCopyCommand = { cmd ->
                             onCopyCommand(cmd)
                             scope.launch {
@@ -674,96 +684,253 @@ private fun StepBadgeCircle(
 
 @Composable
 private fun LogcatSetupTabContent(
-    enabled: Boolean,
+    stockNoneConfirmed: Boolean,
+    bgActivityConfirmed: Boolean,
+    autoLaunchConfirmed: Boolean,
     isDarkTheme: Boolean,
+    onToggleBgActivityConfirmed: (Boolean) -> Unit,
+    onToggleAutoLaunchConfirmed: (Boolean) -> Unit,
+    onOpenAppSettings: () -> Unit,
     onCopyCommand: (String) -> Unit,
 ) {
     val cmdGrant = stringResource(R.string.setup_logcat_cmd_grant)
     val cmdStop = stringResource(R.string.setup_logcat_cmd_stop)
+    val colorOsConfirmed = bgActivityConfirmed && autoLaunchConfirmed
+    val stepsUnlocked = stockNoneConfirmed && colorOsConfirmed
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = PlusKeyTheme.semanticColors.warningContainer,
-        contentColor = PlusKeyTheme.semanticColors.onWarningContainer,
+    LogcatColorOsCard(
+        enabled = stockNoneConfirmed,
+        highlighted = stockNoneConfirmed && !colorOsConfirmed,
+        bgActivityConfirmed = bgActivityConfirmed,
+        autoLaunchConfirmed = autoLaunchConfirmed,
+        isDarkTheme = isDarkTheme,
+        onToggleBgActivityConfirmed = onToggleBgActivityConfirmed,
+        onToggleAutoLaunchConfirmed = onToggleAutoLaunchConfirmed,
+        onOpenAppSettings = onOpenAppSettings,
+    )
+
+    val lockedStepsModifier = if (!stockNoneConfirmed || stepsUnlocked) {
+        Modifier
+    } else {
+        Modifier.alpha(0.45f)
+    }
+
+    Column(
+        modifier = lockedStepsModifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(PlusKeySpacing.CardGap),
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.Top,
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            color = PlusKeyTheme.semanticColors.warningContainer,
+            contentColor = PlusKeyTheme.semanticColors.onWarningContainer,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_warning),
-                contentDescription = null,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(18.dp),
-            )
-            Text(
-                text = stringResource(R.string.backend_logcat_unavailable),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            Row(
+                modifier = Modifier.padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_warning),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(18.dp),
+                )
+                Text(
+                    text = stringResource(R.string.backend_logcat_unavailable),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(PlusKeySpacing.CardPad),
+                horizontalArrangement = Arrangement.spacedBy(PlusKeySpacing.CardGap),
+                verticalAlignment = Alignment.Top,
+            ) {
+                StepBadgeCircle(number = 1, status = StepStatus.WAITING)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(PlusKeySpacing.GutterSm),
+                ) {
+                    Text(
+                        text = stringResource(R.string.setup_logcat_step1_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    CopyableCommandBox(
+                        command = cmdGrant,
+                        enabled = stepsUnlocked,
+                        onCopy = { onCopyCommand(cmdGrant) },
+                    )
+                    CopyableCommandBox(
+                        command = cmdStop,
+                        enabled = stepsUnlocked,
+                        onCopy = { onCopyCommand(cmdStop) },
+                    )
+                }
+            }
+        }
+
+        SetupStepCard(
+            number = 2,
+            status = StepStatus.WAITING,
+            title = stringResource(R.string.setup_logcat_step2_title),
+            description = stringResource(R.string.setup_logcat_step2_desc),
+            buttonText = null,
+            buttonEnabled = stepsUnlocked,
+            isDarkTheme = isDarkTheme,
+            onButtonClick = {},
+        )
+        SetupStepCard(
+            number = 3,
+            status = StepStatus.WAITING,
+            title = stringResource(R.string.setup_logcat_step3_title),
+            description = stringResource(R.string.setup_logcat_step3_desc),
+            buttonText = null,
+            buttonEnabled = stepsUnlocked,
+            isDarkTheme = isDarkTheme,
+            onButtonClick = {},
+        )
+        SetupStepCard(
+            number = 4,
+            status = StepStatus.WAITING,
+            title = stringResource(R.string.setup_step_press_title),
+            description = stringResource(R.string.setup_step_press_desc),
+            buttonText = null,
+            buttonEnabled = stepsUnlocked,
+            isDarkTheme = isDarkTheme,
+            onButtonClick = {},
+        )
+    }
+}
+
+@Composable
+private fun LogcatColorOsCard(
+    enabled: Boolean,
+    highlighted: Boolean,
+    bgActivityConfirmed: Boolean,
+    autoLaunchConfirmed: Boolean,
+    isDarkTheme: Boolean,
+    onToggleBgActivityConfirmed: (Boolean) -> Unit,
+    onToggleAutoLaunchConfirmed: (Boolean) -> Unit,
+    onOpenAppSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val containerColor = if (highlighted) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDarkTheme) 0.30f else 0.25f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val border = if (highlighted) {
+        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+    } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = containerColor,
+        border = border,
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(PlusKeySpacing.CardPad),
-            horizontalArrangement = Arrangement.spacedBy(PlusKeySpacing.CardGap),
-            verticalAlignment = Alignment.Top,
+                .padding(
+                    start = PlusKeySpacing.CardPad,
+                    top = PlusKeySpacing.CardPad,
+                    end = PlusKeySpacing.CardPad,
+                    bottom = PlusKeySpacing.GutterSm,
+                ),
+            verticalArrangement = Arrangement.spacedBy(PlusKeySpacing.GutterSm),
         ) {
-            StepBadgeCircle(number = 1, status = StepStatus.WAITING)
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(PlusKeySpacing.GutterSm),
+            Text(
+                text = stringResource(R.string.setup_logcat_bg_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+
+            MandatoryCheckRow(
+                checked = bgActivityConfirmed,
+                enabled = enabled,
+                label = stringResource(R.string.setup_logcat_bg_activity_checkbox),
+                onCheckedChange = onToggleBgActivityConfirmed,
+            )
+
+            MandatoryCheckRow(
+                checked = autoLaunchConfirmed,
+                enabled = enabled,
+                label = stringResource(R.string.setup_logcat_auto_launch_checkbox),
+                onCheckedChange = onToggleAutoLaunchConfirmed,
+            )
+
+            Text(
+                text = stringResource(R.string.setup_logcat_bg_helper),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
             ) {
-                Text(
-                    text = stringResource(R.string.setup_logcat_step1_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                CopyableCommandBox(command = cmdGrant, enabled = enabled, onCopy = { onCopyCommand(cmdGrant) })
-                CopyableCommandBox(command = cmdStop, enabled = enabled, onCopy = { onCopyCommand(cmdStop) })
+                TextButton(
+                    onClick = onOpenAppSettings,
+                    enabled = enabled,
+                    modifier = Modifier.heightIn(min = PlusKeySpacing.TouchMin),
+                ) {
+                    Text(
+                        text = stringResource(R.string.setup_btn_app_settings),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
         }
     }
+}
 
-    SetupStepCard(
-        number = 2,
-        status = StepStatus.WAITING,
-        title = stringResource(R.string.setup_logcat_step2_title),
-        description = stringResource(R.string.setup_logcat_step2_desc),
-        buttonText = null,
-        buttonEnabled = enabled,
-        isDarkTheme = isDarkTheme,
-        onButtonClick = {},
-    )
-    SetupStepCard(
-        number = 3,
-        status = StepStatus.WAITING,
-        title = stringResource(R.string.setup_logcat_step3_title),
-        description = stringResource(R.string.setup_logcat_step3_desc),
-        buttonText = null,
-        buttonEnabled = enabled,
-        isDarkTheme = isDarkTheme,
-        onButtonClick = {},
-    )
-    SetupStepCard(
-        number = 4,
-        status = StepStatus.WAITING,
-        title = stringResource(R.string.setup_step_press_title),
-        description = stringResource(R.string.setup_step_press_desc),
-        buttonText = null,
-        buttonEnabled = enabled,
-        isDarkTheme = isDarkTheme,
-        onButtonClick = {},
-    )
+@Composable
+private fun MandatoryCheckRow(
+    checked: Boolean,
+    enabled: Boolean,
+    label: String,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = PlusKeySpacing.TouchMin)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = onCheckedChange,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(PlusKeySpacing.CardGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = null,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 
 @Composable
@@ -869,6 +1036,28 @@ fun SetupGuideBlockedPreview() {
                 status = BackendStatus.NeedsSetup,
             ),
             isDarkTheme = false,
+            onToggleStockNoneConfirmed = {},
+            onOpenDeveloperOptions = {},
+            onOpenShizukuApp = { true },
+            onRequestShizukuPermission = {},
+            onCopyCommand = {},
+            onNavigateBack = {},
+        )
+    }
+}
+
+@Preview(name = "Setup — Dark (Logcat ColorOS Gate)", showSystemUi = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SetupGuideLogcatColorOsPreview() {
+    PlusKeyTheme(darkTheme = true) {
+        SetupGuideScreen(
+            wirelessDebuggingEnabled = false,
+            stockNoneConfirmed = true,
+            logcatBgActivityConfirmed = true,
+            logcatAutoLaunchConfirmed = false,
+            shizukuState = ShizukuBackendState(),
+            isDarkTheme = true,
+            initialTab = SetupTab.LOGCAT,
             onToggleStockNoneConfirmed = {},
             onOpenDeveloperOptions = {},
             onOpenShizukuApp = { true },

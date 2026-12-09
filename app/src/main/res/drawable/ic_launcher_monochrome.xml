@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Monochrome themed icon silhouette: pill with plus cutout -->
+    <group
+        android:scaleX="0.072265625"
+        android:scaleY="0.072265625"
+        android:translateX="17"
+        android:translateY="17">
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M512,102 A222,222 0 0,1 734,324 L734,700 A222,222 0 0,1 512,922 A222,222 0 0,1 290,700 L290,324 A222,222 0 0,1 512,102 Z M480,384 H544 V480 H640 V544 H544 V640 H480 V544 H384 V480 H480 Z" />
+    </group>
+</vector>

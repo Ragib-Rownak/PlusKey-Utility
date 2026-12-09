@@ -19,6 +19,7 @@ import dev.spearhead.pluskey.core.model.ThemeMode
 import dev.spearhead.pluskey.data.InstalledApp
 import dev.spearhead.pluskey.data.InstalledAppsRepository
 import dev.spearhead.pluskey.data.SettingsRepository
+import dev.spearhead.pluskey.data.SetupChecklistState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +35,7 @@ data class HomeUiState(
     val configNotApplied: Boolean = false,
     val brokenGestures: Set<GestureType> = emptySet(),
     val shizukuState: ShizukuBackendState = ShizukuBackendState(),
-    val stockPlusKeyNoneConfirmed: Boolean = false,
+    val setupChecklist: SetupChecklistState = SetupChecklistState(),
 )
 
 data class PickerAppsState(
@@ -69,8 +70,8 @@ class HomeViewModel(
         settingsRepository.settings,
         shizukuBackend.state,
         _pickerAppsState,
-        settingsRepository.stockPlusKeyNoneConfirmed,
-    ) { settings, shizukuState, appsState, stockConfirmed ->
+        settingsRepository.setupChecklist,
+    ) { settings, shizukuState, appsState, setupChecklist ->
         val broken = if (appsState.isLoading) {
             emptySet()
         } else {
@@ -114,7 +115,7 @@ class HomeViewModel(
                 shizukuState.configNotApplied,
             brokenGestures = broken,
             shizukuState = shizukuState,
-            stockPlusKeyNoneConfirmed = stockConfirmed,
+            setupChecklist = setupChecklist,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -152,6 +153,18 @@ class HomeViewModel(
     fun setStockPlusKeyNoneConfirmed(confirmed: Boolean) {
         viewModelScope.launch {
             settingsRepository.setStockPlusKeyNoneConfirmed(confirmed)
+        }
+    }
+
+    fun setLogcatBgActivityConfirmed(confirmed: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setLogcatBgActivityConfirmed(confirmed)
+        }
+    }
+
+    fun setLogcatAutoLaunchConfirmed(confirmed: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setLogcatAutoLaunchConfirmed(confirmed)
         }
     }
 

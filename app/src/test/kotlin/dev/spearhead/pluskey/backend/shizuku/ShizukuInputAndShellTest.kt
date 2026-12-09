@@ -1,5 +1,7 @@
 package dev.spearhead.pluskey.backend.shizuku
 
+import dev.spearhead.pluskey.actions.ActionResult
+import dev.spearhead.pluskey.core.model.KeyAction
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
@@ -145,6 +147,37 @@ class ShizukuInputAndShellTest {
                 stderr = "SecurityException: Permission Denial",
             ),
         )
+    }
+
+    @Test
+    fun torchBroadcastResultParsesSuccessFailureAndUnhandled() {
+        assertTrue(ShellActionExecutor.SHIZUKU_SUPPORTED_ACTIONS.isSupported(KeyAction.ToggleTorch))
+
+        val ok = ShellActionExecutor.parseTorchBroadcastResult(
+            """
+            Broadcasting: Intent { act=dev.spearhead.pluskey.ACTION_TOGGLE_TORCH cmp=dev.spearhead.pluskey/.actions.TorchActionReceiver }
+            Broadcast completed: result=1, data="Flashlight turned on."
+            """.trimIndent(),
+        )
+        assertEquals(ActionResult.Success("Flashlight turned on."), ok)
+
+        val rejected = ShellActionExecutor.parseTorchBroadcastResult(
+            """
+            Broadcasting: Intent { act=dev.spearhead.pluskey.ACTION_TOGGLE_TORCH }
+            Broadcast completed: result=2, data="Screen is off."
+            """.trimIndent(),
+        )
+        assertTrue(rejected is ActionResult.Failure)
+        assertEquals("Screen is off.", (rejected as ActionResult.Failure).why)
+
+        val unhandled = ShellActionExecutor.parseTorchBroadcastResult(
+            """
+            Broadcasting: Intent { act=dev.spearhead.pluskey.ACTION_TOGGLE_TORCH }
+            Broadcast completed: result=0
+            """.trimIndent(),
+        )
+        assertTrue(unhandled is ActionResult.Failure)
+        assertTrue((unhandled as ActionResult.Failure).why.contains("result=0"))
     }
 
     private fun buildEvent64(
