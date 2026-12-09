@@ -5,10 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import dev.spearhead.pluskey.actions.ActionResult
 import dev.spearhead.pluskey.actions.AppActionExecutor
-import dev.spearhead.pluskey.backend.logcat.LogcatBackend
+import dev.spearhead.pluskey.backend.BackendController
 import dev.spearhead.pluskey.backend.logcat.LogcatBackendState
 import dev.spearhead.pluskey.backend.shizuku.ShellActionExecutor
-import dev.spearhead.pluskey.backend.shizuku.ShizukuBackend
 import dev.spearhead.pluskey.backend.shizuku.ShizukuBackendState
 import dev.spearhead.pluskey.core.engine.ActionSupportChecker
 import dev.spearhead.pluskey.core.model.BackendStatus
@@ -35,7 +34,9 @@ data class HomeUiState(
     val status: BackendStatus = BackendStatus.Disabled,
     val statusDetailMessage: String? = null,
     val configNotApplied: Boolean = false,
+    val isSwitchingBackend: Boolean = false,
     val brokenGestures: Set<GestureType> = emptySet(),
+    val unsupportedGestures: Set<GestureType> = emptySet(),
     val shizukuState: ShizukuBackendState = ShizukuBackendState(),
     val logcatState: LogcatBackendState = LogcatBackendState(),
     val setupChecklist: SetupChecklistState = SetupChecklistState(),
@@ -46,12 +47,17 @@ data class PickerAppsState(
     val isLoading: Boolean = true,
 )
 
+private data class BackendRuntimeSnapshot(
+    val shizuku: ShizukuBackendState,
+    val logcat: LogcatBackendState,
+    val isSwitching: Boolean,
+)
+
 class HomeViewModel(
     private val settingsRepository: SettingsRepository,
     private val installedAppsRepository: InstalledAppsRepository,
     private val appActionExecutor: AppActionExecutor,
-    private val shizukuBackend: ShizukuBackend,
-    private val logcatBackend: LogcatBackend,
+    private val backendController: BackendController,
 ) : ViewModel() {
 
     private val _pickerAppsState = MutableStateFlow(PickerAppsState())
@@ -63,27 +69,25 @@ class HomeViewModel(
     init {
         appActionExecutor.startTracking()
         refreshInstalledApps()
-        viewModelScope.launch {
-            settingsRepository.settings.collect { settings ->
-                // Enforce one backend at a time: always stop inactive backend first (AGENTS.md §3).
-                if (settings.activeBackend == BackendType.SHIZUKU && settings.enabled) {
-                    logcatBackend.reconcileSettings(settings)
-                    shizukuBackend.reconcile(settings)
-                } else {
-                    shizukuBackend.reconcile(settings)
-                    logcatBackend.reconcileSettings(settings)
-                }
-            }
-        }
+    }
+
+    private val runtimeSnapshot = combine(
+        backendController.shizukuState,
+        backendController.logcatState,
+        backendController.isSwitching,
+    ) { shizuku, logcat, switching ->
+        BackendRuntimeSnapshot(shizuku, logcat, switching)
     }
 
     val uiState: StateFlow<HomeUiState> = combine(
         settingsRepository.settings,
-        shizukuBackend.state,
-        logcatBackend.state,
+        runtimeSnapshot,
         _pickerAppsState,
         settingsRepository.setupChecklist,
-    ) { settings, shizukuState, logcatState, appsState, setupChecklist ->
+    ) { settings, runtime, appsState, setupChecklist ->
+        val shizukuState = runtime.shizuku
+        val logcatState = runtime.logcat
+
         val broken = if (appsState.isLoading) {
             emptySet()
         } else {
@@ -94,6 +98,17 @@ class HomeViewModel(
                 val action = settings.mappingFor(gesture).action as? KeyAction.LaunchApp
                     ?: return@filterTo false
                 "${action.packageName}/${action.activityName}" !in installedSet
+            }
+        }
+
+        // AGENTS.md §9: Existing unsupported mappings are kept, marked inactive, never silently changed.
+        val supportChecker = actionSupportFor(settings.activeBackend)
+        val unsupported = if (settings.activeBackend == BackendType.NONE) {
+            emptySet()
+        } else {
+            GestureType.entries.filterTo(HashSet()) { gesture ->
+                val action = settings.mappingFor(gesture).action
+                action != KeyAction.None && !supportChecker.isSupported(action)
             }
         }
 
@@ -128,7 +143,9 @@ class HomeViewModel(
             configNotApplied = settings.activeBackend == BackendType.SHIZUKU &&
                 settings.enabled &&
                 shizukuState.configNotApplied,
+            isSwitchingBackend = runtime.isSwitching,
             brokenGestures = broken,
+            unsupportedGestures = unsupported,
             shizukuState = shizukuState,
             logcatState = logcatState,
             setupChecklist = setupChecklist,
@@ -140,8 +157,7 @@ class HomeViewModel(
     )
 
     fun onForegrounded() {
-        shizukuBackend.onAppForegrounded()
-        logcatBackend.refreshEnvironment()
+        backendController.onAppForegrounded()
         refreshInstalledApps()
     }
 
@@ -161,32 +177,26 @@ class HomeViewModel(
     ) {
         val currentSettings = uiState.value.settings
         if (enabled && currentSettings.activeBackend == BackendType.LOGCAT) {
-            val shizukuBlocking = isShizukuBlockingLogcat()
-            val nextSettings = currentSettings.copy(enabled = true)
-            viewModelScope.launch {
-                settingsRepository.setEnabled(true)
-            }
-            // User explicitly tapped the master switch while foregrounded: start Logcat immediately.
-            logcatBackend.startOrRetryFromForegroundUserTap(
+            backendController.enableLogcatFromForegroundToggle(
                 isActivityResumedAndFocused = isActivityResumedAndFocused,
-                shizukuBlocking = shizukuBlocking,
-                isRetry = false,
-                settings = nextSettings,
+                currentSettings = currentSettings,
             )
             return
         }
         viewModelScope.launch {
-            settingsRepository.setEnabled(enabled)
+            backendController.setEnabled(enabled)
         }
     }
 
     fun selectBackend(backend: BackendType) {
-        if (backend == BackendType.LOGCAT && isShizukuBlockingLogcat()) {
-            logcatBackend.refreshEnvironment()
-            return
-        }
         viewModelScope.launch {
-            settingsRepository.setActiveBackend(backend)
+            backendController.switchBackend(backend)
+        }
+    }
+
+    fun recheckOrRestartShizuku() {
+        viewModelScope.launch {
+            backendController.recheckOrRestartShizuku()
         }
     }
 
@@ -194,35 +204,11 @@ class HomeViewModel(
         isActivityResumedAndFocused: Boolean,
         isRetry: Boolean,
     ) {
-        val shizukuBlocking = isShizukuBlockingLogcat()
-        val currentSettings = uiState.value.settings
-        val targetSettings = currentSettings.copy(
-            activeBackend = BackendType.LOGCAT,
-            enabled = true,
-        )
-        if (!shizukuBlocking &&
-            (currentSettings.activeBackend != BackendType.LOGCAT || !currentSettings.enabled)
-        ) {
-            viewModelScope.launch {
-                if (currentSettings.activeBackend != BackendType.LOGCAT) {
-                    settingsRepository.setActiveBackend(BackendType.LOGCAT)
-                }
-                if (!currentSettings.enabled) {
-                    settingsRepository.setEnabled(true)
-                }
-            }
-        }
-        logcatBackend.startOrRetryFromForegroundUserTap(
+        backendController.startOrRetryLogcatFromForegroundTap(
             isActivityResumedAndFocused = isActivityResumedAndFocused,
-            shizukuBlocking = shizukuBlocking,
             isRetry = isRetry,
-            settings = targetSettings,
+            currentSettings = uiState.value.settings,
         )
-    }
-
-    private fun isShizukuBlockingLogcat(): Boolean {
-        val shizuku = shizukuBackend.state.value
-        return shizuku.status == BackendStatus.StopUnconfirmed || shizuku.daemonMayBeAlive
     }
 
     fun setStockPlusKeyNoneConfirmed(confirmed: Boolean) {
@@ -244,7 +230,7 @@ class HomeViewModel(
     }
 
     fun requestShizukuPermissionFromUserTap() {
-        shizukuBackend.requestPermissionFromUserTap()
+        backendController.requestShizukuPermissionFromUserTap()
     }
 
     fun saveGestureMapping(gesture: GestureType, mapping: GestureMapping) {
@@ -282,7 +268,7 @@ class HomeViewModel(
         val currentBackend = uiState.value.settings.activeBackend
         if (currentBackend == BackendType.SHIZUKU) {
             viewModelScope.launch {
-                _lastTestResult.value = shizukuBackend.testAction(action)
+                _lastTestResult.value = backendController.testShizukuAction(action)
             }
         } else {
             _lastTestResult.value = appActionExecutor.execute(action)
@@ -304,6 +290,10 @@ class HomeViewModel(
         }
     }
 
+    fun followSystemTheme() {
+        setThemeMode(ThemeMode.SYSTEM)
+    }
+
     override fun onCleared() {
         super.onCleared()
         appActionExecutor.close()
@@ -313,8 +303,7 @@ class HomeViewModel(
         private val settingsRepository: SettingsRepository,
         private val installedAppsRepository: InstalledAppsRepository,
         private val appActionExecutor: AppActionExecutor,
-        private val shizukuBackend: ShizukuBackend,
-        private val logcatBackend: LogcatBackend,
+        private val backendController: BackendController,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -325,8 +314,7 @@ class HomeViewModel(
                 settingsRepository = settingsRepository,
                 installedAppsRepository = installedAppsRepository,
                 appActionExecutor = appActionExecutor,
-                shizukuBackend = shizukuBackend,
-                logcatBackend = logcatBackend,
+                backendController = backendController,
             ) as T
         }
     }

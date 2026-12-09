@@ -136,19 +136,20 @@ class ShizukuBackend(
         }
     }
 
-    init {
-        scope.launch {
-            ShizukuBinderMonitor.state.collect { env ->
-                _state.value = _state.value.copy(env = env)
-                reconcile(latestSettings)
-            }
-        }
+    fun updateEnvironment(env: ShizukuEnvironmentState) {
+        _state.value = _state.value.copy(env = env)
+    }
+
+    fun isBlockingLogcat(): Boolean {
+        val current = _state.value
+        return current.status == BackendStatus.StopUnconfirmed || current.daemonMayBeAlive
     }
 
     fun onAppForegrounded() {
         ShizukuBinderMonitor.refresh()
         scope.launch {
-            reconcile(latestSettings)
+            val settings = settingsRepository.settings.first()
+            reconcile(settings)
         }
     }
 
@@ -158,6 +159,41 @@ class ShizukuBackend(
     suspend fun reconcile(settings: PlusKeySettings): Unit = withContext(Dispatchers.IO) {
         mutex.withLock {
             reconcileLocked(settings)
+        }
+    }
+
+    suspend fun stopAndConfirm(settings: PlusKeySettings): Boolean = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            latestSettings = settings
+            ShizukuBinderMonitor.refresh()
+            val env = ShizukuBinderMonitor.state.value
+            val currentBootCount = readBootCount()
+            var persistence = settingsRepository.daemonPersistence.first()
+            if (persistence.daemonMayBeAlive &&
+                persistence.bootCount >= 0 &&
+                currentBootCount >= 0 &&
+                persistence.bootCount != currentBootCount
+            ) {
+                settingsRepository.setDaemonMayBeAlive(false, currentBootCount)
+                persistence = persistence.copy(daemonMayBeAlive = false)
+            }
+            ensureStoppedLocked(env, persistence.daemonMayBeAlive, currentBootCount, settings)
+            val updated = _state.value
+            !updated.daemonMayBeAlive && updated.status != BackendStatus.StopUnconfirmed
+        }
+    }
+
+    suspend fun restartDaemon(settings: PlusKeySettings): Unit = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            latestSettings = settings
+            ShizukuBinderMonitor.refresh()
+            val env = ShizukuBinderMonitor.state.value
+            val currentBootCount = readBootCount()
+            val persistence = settingsRepository.daemonPersistence.first()
+            ensureStoppedLocked(env, persistence.daemonMayBeAlive, currentBootCount, settings)
+            if (!_state.value.daemonMayBeAlive) {
+                reconcileLocked(settings)
+            }
         }
     }
 
@@ -193,7 +229,7 @@ class ShizukuBackend(
                 daemonConnected = false,
                 daemonMayBeAlive = persistence.daemonMayBeAlive,
                 expectedConfigRevision = settings.configRevision,
-                errorMessage = "Shizuku / Nightzuku is not running.",
+                errorMessage = "Shizuku is not running. Nightzuku or Shizuku is stopped or its legacy wire is off. Open Nightzuku and start the service.",
             )
             return
         }
@@ -205,7 +241,7 @@ class ShizukuBackend(
                 daemonConnected = false,
                 daemonMayBeAlive = persistence.daemonMayBeAlive,
                 expectedConfigRevision = settings.configRevision,
-                errorMessage = "Shizuku version is too old (pre-v11 is unsupported).",
+                errorMessage = "Shizuku version is unsupported. PlusKey Utility requires Shizuku v11 or newer. Update Nightzuku or Shizuku.",
             )
             return
         }
@@ -218,9 +254,9 @@ class ShizukuBackend(
                 daemonMayBeAlive = persistence.daemonMayBeAlive,
                 expectedConfigRevision = settings.configRevision,
                 errorMessage = if (env.permanentlyDenied) {
-                    "Permission was denied. Allow PlusKey Utility in Nightzuku."
+                    "Shizuku permission was denied. Access is blocked for PlusKey Utility. Open Nightzuku, find PlusKey Utility in allowed apps, and enable it."
                 } else {
-                    "Shizuku permission has not been granted yet."
+                    "Shizuku permission is missing. PlusKey Utility cannot start its listener without permission. Open Set up and tap Grant permission."
                 },
             )
             return
@@ -233,7 +269,7 @@ class ShizukuBackend(
                 daemonConnected = false,
                 daemonMayBeAlive = persistence.daemonMayBeAlive,
                 expectedConfigRevision = settings.configRevision,
-                errorMessage = "Unsupported Shizuku UID (${env.uid ?: "unknown"}). Expected 2000 (shell) or 0.",
+                errorMessage = "Unsupported Shizuku privilege (UID ${env.uid ?: "unknown"}). The listener requires UID 2000 (shell) or 0. Restart Nightzuku in shell mode.",
             )
             return
         }
@@ -266,7 +302,7 @@ class ShizukuBackend(
                 bindingInProgress = false
                 _state.value = _state.value.copy(
                     status = BackendStatus.Error,
-                    errorMessage = err.message ?: "Failed to bind Shizuku UserService.",
+                    errorMessage = "Could not start Shizuku listener. ${err.message ?: "UserService binding failed."} Check Nightzuku UserService permission and tap Restart listener.",
                 )
             }
         }
@@ -313,7 +349,7 @@ class ShizukuBackend(
                 _state.value = _state.value.copy(
                     status = BackendStatus.Error,
                     daemonConnected = false,
-                    errorMessage = "Daemon protocol mismatch ($proto vs ${DaemonProtocol.PROTOCOL_VERSION}).",
+                    errorMessage = "Shizuku listener is out of date (protocol $proto vs ${DaemonProtocol.PROTOCOL_VERSION}). An older daemon is still running after an update. Tap Restart listener to replace it.",
                 )
                 return@withLock
             }
@@ -334,7 +370,7 @@ class ShizukuBackend(
                 daemonConnected = true,
                 status = BackendStatus.Error,
                 expectedConfigRevision = settings.configRevision,
-                errorMessage = "Daemon rejected configuration.",
+                errorMessage = "Settings could not be applied. The Shizuku listener rejected the configuration. Tap Restart listener or re-save your actions.",
             )
             return
         }
@@ -403,7 +439,7 @@ class ShizukuBackend(
                 daemonConnected = false,
                 daemonMayBeAlive = true,
                 expectedConfigRevision = settings.configRevision,
-                errorMessage = "Could not confirm the Shizuku daemon stopped. Restore Nightzuku access or reboot.",
+                errorMessage = "Could not confirm the Shizuku listener stopped. Nightzuku is unavailable so PlusKey Utility cannot verify the daemon exited. Restore Nightzuku access and tap Check again, or reboot your phone.",
             )
         }
     }

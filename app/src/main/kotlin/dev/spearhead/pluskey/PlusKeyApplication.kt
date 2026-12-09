@@ -2,6 +2,7 @@ package dev.spearhead.pluskey
 
 import android.app.Application
 import dev.spearhead.pluskey.actions.TorchController
+import dev.spearhead.pluskey.backend.BackendController
 import dev.spearhead.pluskey.backend.logcat.LogcatBackend
 import dev.spearhead.pluskey.backend.shizuku.ShizukuBinderMonitor
 import dev.spearhead.pluskey.data.SettingsRepository
@@ -17,12 +18,16 @@ class PlusKeyApplication : Application() {
         TorchController(applicationContext)
     }
 
-    val logcatBackend: LogcatBackend by lazy {
-        LogcatBackend(applicationContext, settingsRepository)
+    val backendController: BackendController by lazy {
+        BackendController(applicationContext, settingsRepository)
     }
+
+    val logcatBackend: LogcatBackend
+        get() = backendController.logcatBackend
 
     override fun onCreate() {
         super.onCreate()
         ShizukuBinderMonitor.registerInApplication()
+        backendController.startObserving()
     }
 }

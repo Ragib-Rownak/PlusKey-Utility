@@ -242,6 +242,10 @@ If a spike fails with no working fallback, stop and report. Never work around a 
   - Backend B (Logcat) verified end-to-end on `-b main` in Down/Up mode: Android one-time log consent prompt opens from foreground tap, honest Unconfirmed -> Listening transition after real press, all 3 gestures work (Long fires while holding), lock-screen allow/block and screen-off ignore work, consent deny + 60 s retry + notification Stop work.
   - S9 (partial): `READ_LOGS` grant survives same-key reinstall/update without re-running `adb shell pm grant` (fresh foreground consent prompt still required as expected on Android 13–16). Reboot survival pending reboot test.
   - S11: Background app launch via Backend B works from Home and from inside another app on ColorOS 16 (with Display over other apps granted).
+- 2026-12-10, M6 (Spearhead, OnePlus Ace 6T / ColorOS 16):
+  - Backend switching Shizuku <-> Logcat works cleanly both ways with zero double-firing; unsupported Shizuku-only mappings (e.g. Lock screen) stay preserved and marked inactive on Logcat, and reactivate automatically when switching back to Shizuku.
+  - `StopUnconfirmed` safety verified: stopping Nightzuku while Shizuku is active blocks disabling/switching to Logcat until Nightzuku is restored and **Check again** clears it.
+  - Same-key update preserves remapping toggle state and `READ_LOGS` grant; uninstalling a mapped app shows `(app not installed)` properly.
 - NOT yet proven: true deep sleep delivery (10-min sleep test); S8 (reboot — Shizuku); S9 reboot survival (`READ_LOGS` + "Tap to resume" notification after reboot).
 
 ## 14. Acceptance, battery, done

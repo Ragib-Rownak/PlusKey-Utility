@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class LogcatBackendState(
     val readLogsGranted: Boolean = false,
@@ -242,6 +243,11 @@ class LogcatBackend(
         stopServiceIfRunning()
         LogcatNotifications.cancelResumeNotification(appContext)
         refreshEnvironment()
+    }
+
+    suspend fun stopAndConfirm(): Boolean = withContext(Dispatchers.IO) {
+        stopAndWait()
+        !_state.value.sessionRunning
     }
 
     fun currentLatestSettings(): PlusKeySettings = latestSettings

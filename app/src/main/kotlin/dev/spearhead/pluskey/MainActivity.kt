@@ -24,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.spearhead.pluskey.actions.AppActionExecutor
 import dev.spearhead.pluskey.actions.toSystemIntent
-import dev.spearhead.pluskey.backend.shizuku.ShizukuBackend
 import dev.spearhead.pluskey.core.model.BackendType
 import dev.spearhead.pluskey.core.model.GestureType
 import dev.spearhead.pluskey.core.model.ThemeMode
@@ -62,16 +61,14 @@ class MainActivity : ComponentActivity() {
 
     private val homeViewModel: HomeViewModel by viewModels {
         val app = applicationContext as PlusKeyApplication
-        val repo = app.settingsRepository
         HomeViewModel.Factory(
-            settingsRepository = repo,
+            settingsRepository = app.settingsRepository,
             installedAppsRepository = InstalledAppsRepository(applicationContext),
             appActionExecutor = AppActionExecutor(
                 context = applicationContext,
                 sharedTorchController = app.torchController,
             ),
-            shizukuBackend = ShizukuBackend(applicationContext, repo),
-            logcatBackend = app.logcatBackend,
+            backendController = app.backendController,
         )
     }
 
@@ -176,6 +173,7 @@ class MainActivity : ComponentActivity() {
                                     isRetry = true,
                                 )
                             },
+                            onRecheckOrRestartShizuku = homeViewModel::recheckOrRestartShizuku,
                             onSelectGesture = { gesture ->
                                 homeViewModel.clearTestResult()
                                 navigateTo(AppDestination.ActionPicker(gesture))
@@ -230,8 +228,10 @@ class MainActivity : ComponentActivity() {
                             activeBackend = uiState.settings.activeBackend,
                             shizukuState = uiState.shizukuState,
                             logcatState = uiState.logcatState,
+                            isSwitching = uiState.isSwitchingBackend,
                             isDarkTheme = isDarkTheme,
                             onSelectBackend = homeViewModel::selectBackend,
+                            onRecheckShizukuStop = homeViewModel::recheckOrRestartShizuku,
                             onOpenSetupGuide = { tab -> navigateTo(AppDestination.SetupGuide(tab)) },
                             onNavigateBack = ::navigateBack,
                         )

@@ -82,6 +82,7 @@ fun HomeScreen(
     onOpenSetup: () -> Unit = onOpenBackend,
     onStartLogcat: () -> Unit = {},
     onRetryLogcat: () -> Unit = {},
+    onRecheckOrRestartShizuku: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showThemeDialog by remember { mutableStateOf(false) }
@@ -151,6 +152,7 @@ fun HomeScreen(
             item(key = "master_toggle") {
                 MasterRemappingCard(
                     enabled = uiState.settings.enabled,
+                    interactive = !uiState.isSwitchingBackend,
                     onCheckedChange = onToggleRemapping,
                 )
             }
@@ -161,12 +163,14 @@ fun HomeScreen(
                     backend = uiState.settings.activeBackend,
                     detailOverride = uiState.statusDetailMessage,
                     configNotApplied = uiState.configNotApplied,
+                    isSwitchingBackend = uiState.isSwitchingBackend,
                     logcatState = uiState.logcatState,
                     remappingEnabled = uiState.settings.enabled,
                     onChangeBackend = onOpenBackend,
                     onOpenSetup = onOpenSetup,
                     onStartLogcat = onStartLogcat,
                     onRetryLogcat = onRetryLogcat,
+                    onRecheckOrRestartShizuku = onRecheckOrRestartShizuku,
                 )
             }
 
@@ -174,6 +178,7 @@ fun HomeScreen(
                 ButtonActionsSection(
                     settings = uiState.settings,
                     brokenGestures = uiState.brokenGestures,
+                    unsupportedGestures = uiState.unsupportedGestures,
                     onSelectGesture = onSelectGesture,
                 )
             }
@@ -271,6 +276,7 @@ private fun ThemeModeDialog(
 @Composable
 private fun MasterRemappingCard(
     enabled: Boolean,
+    interactive: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -285,6 +291,7 @@ private fun MasterRemappingCard(
                 .heightIn(min = PlusKeySpacing.TouchMin)
                 .toggleable(
                     value = enabled,
+                    enabled = interactive,
                     role = Role.Switch,
                     onValueChange = onCheckedChange,
                 )
@@ -310,6 +317,7 @@ private fun MasterRemappingCard(
             Switch(
                 checked = enabled,
                 onCheckedChange = null,
+                enabled = interactive,
                 thumbContent = if (enabled) {
                     {
                         Icon(
@@ -332,12 +340,14 @@ private fun BackendStatusCard(
     backend: BackendType,
     detailOverride: String?,
     configNotApplied: Boolean,
+    isSwitchingBackend: Boolean,
     logcatState: LogcatBackendState,
     remappingEnabled: Boolean,
     onChangeBackend: () -> Unit,
     onOpenSetup: () -> Unit,
     onStartLogcat: () -> Unit,
     onRetryLogcat: () -> Unit,
+    onRecheckOrRestartShizuku: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val backendLabel = when (backend) {
@@ -381,7 +391,11 @@ private fun BackendStatusCard(
         BackendStatus.StopUnconfirmed -> stringResource(R.string.status_desc_stop_unconfirmed)
         BackendStatus.Error -> stringResource(R.string.status_desc_error)
     }
-    val description = detailOverride?.takeIf { it.isNotBlank() } ?: defaultDescription
+    val description = if (isSwitchingBackend) {
+        stringResource(R.string.home_switching_backend)
+    } else {
+        detailOverride?.takeIf { it.isNotBlank() } ?: defaultDescription
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -427,7 +441,31 @@ private fun BackendStatusCard(
                 horizontalArrangement = Arrangement.spacedBy(PlusKeySpacing.GutterSm, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (backend == BackendType.LOGCAT && remappingEnabled) {
+                if (status == BackendStatus.StopUnconfirmed) {
+                    Button(
+                        onClick = onRecheckOrRestartShizuku,
+                        enabled = !isSwitchingBackend,
+                        shape = CircleShape,
+                        modifier = Modifier.heightIn(min = PlusKeySpacing.TouchMin),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_check_again),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                } else if (backend == BackendType.SHIZUKU && remappingEnabled && status == BackendStatus.Error) {
+                    Button(
+                        onClick = onRecheckOrRestartShizuku,
+                        enabled = !isSwitchingBackend,
+                        shape = CircleShape,
+                        modifier = Modifier.heightIn(min = PlusKeySpacing.TouchMin),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_restart_listener),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                } else if (backend == BackendType.LOGCAT && remappingEnabled) {
                     when (status) {
                         BackendStatus.Unconfirmed -> {
                             Button(
@@ -550,6 +588,12 @@ private fun StatusChip(
             iconRes = R.drawable.ic_schedule,
             labelRes = R.string.status_chip_unconfirmed,
         )
+        status == BackendStatus.Stopped -> StatusChipSpec(
+            containerColor = semantic.warningContainer,
+            contentColor = semantic.onWarningContainer,
+            iconRes = R.drawable.ic_pause_circle,
+            labelRes = R.string.status_chip_stopped,
+        )
         else -> StatusChipSpec(
             containerColor = scheme.errorContainer,
             contentColor = scheme.onErrorContainer,
@@ -593,9 +637,16 @@ private data class StatusChipSpec(
 private fun ButtonActionsSection(
     settings: PlusKeySettings,
     brokenGestures: Set<GestureType>,
+    unsupportedGestures: Set<GestureType>,
     onSelectGesture: (GestureType) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val activeBackendLabel = when (settings.activeBackend) {
+        BackendType.NONE -> stringResource(R.string.backend_name_none)
+        BackendType.SHIZUKU -> stringResource(R.string.backend_name_shizuku)
+        BackendType.LOGCAT -> stringResource(R.string.backend_name_logcat)
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -623,6 +674,8 @@ private fun ButtonActionsSection(
                     title = stringResource(R.string.gesture_short_press),
                     mapping = settings.singlePress,
                     isBroken = GestureType.SINGLE in brokenGestures,
+                    isUnsupported = GestureType.SINGLE in unsupportedGestures,
+                    activeBackendLabel = activeBackendLabel,
                     onClick = { onSelectGesture(GestureType.SINGLE) },
                 )
                 HorizontalDivider(color = dividerColor)
@@ -631,6 +684,8 @@ private fun ButtonActionsSection(
                     title = stringResource(R.string.gesture_double_press),
                     mapping = settings.doublePress,
                     isBroken = GestureType.DOUBLE in brokenGestures,
+                    isUnsupported = GestureType.DOUBLE in unsupportedGestures,
+                    activeBackendLabel = activeBackendLabel,
                     onClick = { onSelectGesture(GestureType.DOUBLE) },
                 )
                 HorizontalDivider(color = dividerColor)
@@ -639,6 +694,8 @@ private fun ButtonActionsSection(
                     title = stringResource(R.string.gesture_long_press),
                     mapping = settings.longPress,
                     isBroken = GestureType.LONG in brokenGestures,
+                    isUnsupported = GestureType.LONG in unsupportedGestures,
+                    activeBackendLabel = activeBackendLabel,
                     onClick = { onSelectGesture(GestureType.LONG) },
                 )
             }
@@ -652,19 +709,29 @@ private fun GestureActionRow(
     title: String,
     mapping: GestureMapping,
     isBroken: Boolean,
+    isUnsupported: Boolean,
+    activeBackendLabel: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isAssigned = mapping.action != KeyAction.None
     val iconTint = when {
         isBroken -> MaterialTheme.colorScheme.error
+        isUnsupported -> MaterialTheme.colorScheme.onSurfaceVariant
         isAssigned -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val subtitleColor = if (isBroken) {
-        MaterialTheme.colorScheme.error
+    val subtitleColor = when {
+        isBroken -> MaterialTheme.colorScheme.error
+        isUnsupported -> PlusKeyTheme.semanticColors.warning
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    val baseLabel = actionLabel(mapping.action, isBroken = isBroken)
+    val subtitleText = if (isUnsupported && !isBroken) {
+        stringResource(R.string.action_inactive_on_backend_format, baseLabel, activeBackendLabel)
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+        baseLabel
     }
 
     Row(
@@ -691,7 +758,7 @@ private fun GestureActionRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = actionLabel(mapping.action, isBroken = isBroken),
+                text = subtitleText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = subtitleColor,
                 maxLines = 1,
