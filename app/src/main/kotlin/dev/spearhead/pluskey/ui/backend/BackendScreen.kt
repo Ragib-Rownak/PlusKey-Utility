@@ -66,6 +66,8 @@ fun BackendScreen(
     onOpenSetupGuide: (SetupTab) -> Unit,
     onNavigateBack: () -> Unit,
     logcatState: LogcatBackendState = LogcatBackendState(),
+    isSwitching: Boolean = false,
+    onRecheckShizukuStop: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val shizukuSelected = activeBackend == BackendType.SHIZUKU
@@ -139,6 +141,21 @@ fun BackendScreen(
                 ),
             verticalArrangement = Arrangement.spacedBy(PlusKeySpacing.CardGap),
         ) {
+            if (isSwitching) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_switching_backend),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(PlusKeySpacing.CardPad),
+                    )
+                }
+            }
+
             if (shizukuState.status == BackendStatus.StopUnconfirmed) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -146,22 +163,48 @@ fun BackendScreen(
                     color = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(PlusKeySpacing.CardPad),
-                        horizontalArrangement = Arrangement.spacedBy(PlusKeySpacing.CardGap),
-                        verticalAlignment = Alignment.Top,
+                    Column(
+                        modifier = Modifier.padding(
+                            start = PlusKeySpacing.CardPad,
+                            top = PlusKeySpacing.CardPad,
+                            end = PlusKeySpacing.CardPad,
+                            bottom = PlusKeySpacing.GutterSm,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(PlusKeySpacing.GutterSm),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_error),
-                            contentDescription = null,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(20.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.status_desc_stop_unconfirmed),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(PlusKeySpacing.CardGap),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_error),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(20.dp),
+                            )
+                            Text(
+                                text = shizukuState.errorMessage?.takeIf { it.isNotBlank() }
+                                    ?: stringResource(R.string.status_desc_stop_unconfirmed),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(
+                                onClick = onRecheckShizukuStop,
+                                enabled = !isSwitching,
+                                modifier = Modifier.heightIn(min = PlusKeySpacing.TouchMin),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.home_check_again),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -170,7 +213,7 @@ fun BackendScreen(
                 title = stringResource(R.string.backend_name_shizuku),
                 subtitle = stringResource(R.string.backend_shizuku_subtitle),
                 selected = shizukuSelected,
-                enabled = true,
+                enabled = !isSwitching,
                 isDarkTheme = isDarkTheme,
                 checks = shizukuChecks,
                 warningBannerText = null,
@@ -182,7 +225,7 @@ fun BackendScreen(
                 title = stringResource(R.string.backend_name_logcat),
                 subtitle = stringResource(R.string.backend_logcat_subtitle),
                 selected = logcatSelected,
-                enabled = !logcatBlockedByShizuku,
+                enabled = !logcatBlockedByShizuku && !isSwitching,
                 isDarkTheme = isDarkTheme,
                 checks = logcatChecks,
                 warningBannerText = stringResource(R.string.backend_logcat_warning),

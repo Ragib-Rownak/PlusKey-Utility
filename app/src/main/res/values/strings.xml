@@ -28,6 +28,9 @@
     <string name="home_resume_logcat">Tap to resume</string>
     <string name="home_retry_logcat">Retry log access</string>
     <string name="home_retry_logcat_wait">Retry in %1$d s</string>
+    <string name="home_check_again">Check again</string>
+    <string name="home_restart_listener">Restart listener</string>
+    <string name="home_switching_backend">Stopping previous backend and confirming exit…</string>
     <string name="home_config_not_applied">Settings pending: daemon has not applied the latest change yet.</string>
 
     <!-- Status chip labels (AGENTS.md §5: green only for Listening) -->
@@ -35,6 +38,7 @@
     <string name="status_chip_needs_setup">Needs setup</string>
     <string name="status_chip_starting">Starting</string>
     <string name="status_chip_unconfirmed">Unconfirmed</string>
+    <string name="status_chip_stopped">Stopped</string>
     <string name="status_chip_ready">Ready</string>
     <string name="status_chip_problem">Problem</string>
 
@@ -59,6 +63,7 @@
     <string name="action_not_set">Not set</string>
     <string name="action_open_app_format">Open %1$s</string>
     <string name="action_app_uninstalled_format">%1$s (app not installed)</string>
+    <string name="action_inactive_on_backend_format">%1$s (inactive on %2$s)</string>
     <string name="action_open_link">Open link</string>
     <string name="action_open_uri_format">Open link (%1$s)</string>
     <string name="action_media_play_pause">Play / pause</string>

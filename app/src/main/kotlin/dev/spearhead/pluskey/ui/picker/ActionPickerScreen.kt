@@ -159,12 +159,13 @@ fun ActionPickerScreen(
         selectedAction
     }
 
-    val isSelectedBrokenApp = remember(selectedAction, installedApps, isLoadingApps) {
-        val appAction = selectedAction as? KeyAction.LaunchApp ?: return@remember false
-        if (isLoadingApps) return@remember false
-        installedApps.none {
+    val brokenApp: KeyAction.LaunchApp? = remember(selectedAction, installedApps, isLoadingApps) {
+        val appAction = selectedAction as? KeyAction.LaunchApp ?: return@remember null
+        if (isLoadingApps) return@remember null
+        val isMissing = installedApps.none {
             it.packageName == appAction.packageName && it.activityName == appAction.activityName
         }
+        if (isMissing) appAction else null
     }
 
     val filteredApps = remember(installedApps, searchQuery) {
@@ -319,11 +320,10 @@ fun ActionPickerScreen(
                 )
             }
 
-            if (isSelectedBrokenApp) {
-                val broken = selectedAction as KeyAction.LaunchApp
+            if (brokenApp != null) {
                 item(key = "broken_app_notice") {
                     BrokenAppBanner(
-                        label = broken.label.ifBlank { broken.packageName },
+                        label = brokenApp.label.ifBlank { brokenApp.packageName },
                         modifier = Modifier.padding(bottom = PlusKeySpacing.CardGap),
                     )
                 }
