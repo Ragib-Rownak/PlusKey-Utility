@@ -46,7 +46,7 @@ class InstalledAppsRepository(
             val key = "$pkg/$cls"
             if (!seen.add(key)) continue
 
-            val label = info.loadLabel(packageManager)?.toString()?.trim().orEmpty()
+            val label = info.loadLabel(packageManager).toString().trim()
                 .ifBlank { pkg }
             val icon = iconCache[key] ?: runCatching {
                 info.loadIcon(packageManager)?.toSquareImageBitmap(ICON_SIZE_PX)

@@ -13,5 +13,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+keystore.properties
+*.jks
+*.keystore
 keylog.txt
 STITCH_PROMPTS.md
