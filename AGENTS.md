@@ -246,7 +246,9 @@ If a spike fails with no working fallback, stop and report. Never work around a 
   - Backend switching Shizuku <-> Logcat works cleanly both ways with zero double-firing; unsupported Shizuku-only mappings (e.g. Lock screen) stay preserved and marked inactive on Logcat, and reactivate automatically when switching back to Shizuku.
   - `StopUnconfirmed` safety verified: stopping Nightzuku while Shizuku is active blocks disabling/switching to Logcat until Nightzuku is restored and **Check again** clears it.
   - Same-key update preserves remapping toggle state and `READ_LOGS` grant; uninstalling a mapped app shows `(app not installed)` properly.
-- NOT yet proven: true deep sleep delivery (10-min sleep test); S8 (reboot — Shizuku); S9 reboot survival (`READ_LOGS` + "Tap to resume" notification after reboot).
+- 2026-12-10, S8 (Spearhead, OnePlus Ace 6T / ColorOS 16 + Nightzuku, Shizuku backend): Reboot survival verified — when Nightzuku/Shizuku server comes back up after reboot, PlusKey Utility rebinds and triggers Plus Key actions automatically without needing to open the app.
+- 2026-12-10, Sleep test (Spearhead, OnePlus Ace 6T / ColorOS 16): 10-min unplugged sleep tests passed — screen-off press → wait 10 min → unlock fires nothing; tap → lock → wait 10 min → unlock and press once within 1 s fires exactly one SINGLE.
+- NOT yet proven: hardware GPIO wake-interrupt test (whether pressing the Plus Key in true unplugged deep sleep briefly wakes the CPU); S9 reboot survival (`READ_LOGS` + "Tap to resume" notification after reboot).
 
 ## 14. Acceptance, battery, done
 **Acceptance (each backend):** short/double/long 20 tries each with no misses or doubles; rapid presses; screen off; AOD; locked allowed and blocked; **sleep test** (press with screen off, wait 10 min unplugged, unlock: nothing fires; tap, lock, wait 10 min, unlock and press once within 1 s: exactly one SINGLE); app swiped away; reboot; app update; Nightzuku stopped and restarted (A); consent denied, background kill, 60 s retry (B); switch backends both ways; target app uninstalled; permission revoked while running.
