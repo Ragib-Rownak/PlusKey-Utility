@@ -141,10 +141,18 @@ class LogcatListenerService : Service() {
         val runner = AsyncActionRunner { request: ActionRequest, onComplete: () -> Unit ->
             val future = actionWorker.submit {
                 try {
-                    val result = appActionExecutor.execute(request.mapping.action)
-                    if (result is ActionResult.Failure) {
-                        engineHandler.post {
-                            reportDiagnostic("ERR", result.whatHappened)
+                    when (val result = appActionExecutor.execute(request.mapping.action)) {
+                        is ActionResult.Success -> {
+                            engineHandler.post {
+                                logcatBackend.onActionSuccess()
+                            }
+                        }
+
+                        is ActionResult.Failure -> {
+                            engineHandler.post {
+                                logcatBackend.onActionFailure(result)
+                                reportDiagnostic("ERR", "${result.whatHappened} ${result.why}")
+                            }
                         }
                     }
                 } finally {

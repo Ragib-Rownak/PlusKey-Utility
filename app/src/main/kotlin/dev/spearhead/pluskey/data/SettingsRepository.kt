@@ -102,6 +102,14 @@ class SettingsRepository(
         }
     }
 
+    suspend fun setActiveBackendAndEnabled(backend: BackendType, enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_ACTIVE_BACKEND] = backend.name
+            prefs[KEY_ENABLED] = enabled
+            bumpRevision(prefs)
+        }
+    }
+
     suspend fun setDaemonMayBeAlive(mayBeAlive: Boolean, bootCount: Int) {
         dataStore.edit { prefs ->
             prefs[KEY_DAEMON_MAY_BE_ALIVE] = mayBeAlive

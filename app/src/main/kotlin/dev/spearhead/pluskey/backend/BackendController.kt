@@ -65,6 +65,9 @@ class BackendController(
         },
         logcat = object : LogcatBackendPort {
             override suspend fun reconcile(settings: PlusKeySettings) {
+                if (!shizukuBackend.isBlockingLogcat()) {
+                    logcatBackend.clearShizukuBlockingError()
+                }
                 logcatBackend.reconcileSettings(settings)
             }
 
@@ -157,12 +160,7 @@ class BackendController(
             (currentSettings.activeBackend != BackendType.LOGCAT || !currentSettings.enabled)
         ) {
             scope.launch {
-                if (currentSettings.activeBackend != BackendType.LOGCAT) {
-                    settingsRepository.setActiveBackend(BackendType.LOGCAT)
-                }
-                if (!currentSettings.enabled) {
-                    settingsRepository.setEnabled(true)
-                }
+                settingsRepository.setActiveBackendAndEnabled(BackendType.LOGCAT, true)
             }
         }
         return logcatBackend.startOrRetryFromForegroundUserTap(

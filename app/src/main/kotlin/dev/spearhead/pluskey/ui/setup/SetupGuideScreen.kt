@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -91,12 +92,16 @@ fun SetupGuideScreen(
     onNavigateBack: () -> Unit,
     initialTab: SetupTab = SetupTab.SHIZUKU,
     logcatState: LogcatBackendState = LogcatBackendState(),
+    isSwitchingBackend: Boolean = false,
     logcatBgActivityConfirmed: Boolean = false,
     logcatAutoLaunchConfirmed: Boolean = false,
     onToggleLogcatBgActivityConfirmed: (Boolean) -> Unit = {},
     onToggleLogcatAutoLaunchConfirmed: (Boolean) -> Unit = {},
     onOpenAppSettings: () -> Unit = {},
+    onOpenOverlaySettings: () -> Unit = {},
+    onOpenNotificationSettings: () -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {},
+    onSwitchToLogcat: () -> Unit = {},
     onStartLogcat: () -> Unit = {},
     onRetryLogcat: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -304,12 +309,18 @@ fun SetupGuideScreen(
                         bgActivityConfirmed = logcatBgActivityConfirmed,
                         autoLaunchConfirmed = logcatAutoLaunchConfirmed,
                         logcatState = logcatState,
-                        shizukuBlocked = shizukuState.status == BackendStatus.StopUnconfirmed,
+                        shizukuStopUnconfirmed = shizukuState.status == BackendStatus.StopUnconfirmed,
+                        shizukuStillRunning = shizukuState.daemonMayBeAlive &&
+                            shizukuState.status != BackendStatus.StopUnconfirmed,
+                        isSwitchingBackend = isSwitchingBackend,
                         isDarkTheme = isDarkTheme,
                         onToggleBgActivityConfirmed = onToggleLogcatBgActivityConfirmed,
                         onToggleAutoLaunchConfirmed = onToggleLogcatAutoLaunchConfirmed,
                         onOpenAppSettings = onOpenAppSettings,
+                        onOpenOverlaySettings = onOpenOverlaySettings,
+                        onOpenNotificationSettings = onOpenNotificationSettings,
                         onRequestNotificationPermission = onRequestNotificationPermission,
+                        onSwitchToLogcat = onSwitchToLogcat,
                         onStartLogcat = onStartLogcat,
                         onRetryLogcat = onRetryLogcat,
                         onCopyCommand = { cmd ->
@@ -548,6 +559,7 @@ private fun SetupStepCard(
     buttonEnabled: Boolean,
     isDarkTheme: Boolean,
     onButtonClick: () -> Unit,
+    onCardClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val semantic = PlusKeyTheme.semanticColors
@@ -566,8 +578,15 @@ private fun SetupStepCard(
     val titleColor = if (status == StepStatus.BLOCKED) semantic.onWarningContainer else scheme.onSurface
     val bodyColor = if (status == StepStatus.BLOCKED) semantic.onWarningContainer else scheme.onSurfaceVariant
 
+    val surfaceModifier = modifier
+        .fillMaxWidth()
+        .clip(MaterialTheme.shapes.large)
+        .let { base ->
+            if (onCardClick != null) base.clickable(onClick = onCardClick) else base
+        }
+
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = surfaceModifier,
         shape = MaterialTheme.shapes.large,
         color = cardColor,
         border = border,
@@ -708,12 +727,17 @@ private fun LogcatSetupTabContent(
     bgActivityConfirmed: Boolean,
     autoLaunchConfirmed: Boolean,
     logcatState: LogcatBackendState,
-    shizukuBlocked: Boolean,
+    shizukuStopUnconfirmed: Boolean,
+    shizukuStillRunning: Boolean,
+    isSwitchingBackend: Boolean,
     isDarkTheme: Boolean,
     onToggleBgActivityConfirmed: (Boolean) -> Unit,
     onToggleAutoLaunchConfirmed: (Boolean) -> Unit,
     onOpenAppSettings: () -> Unit,
+    onOpenOverlaySettings: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onSwitchToLogcat: () -> Unit,
     onStartLogcat: () -> Unit,
     onRetryLogcat: () -> Unit,
     onCopyCommand: (String) -> Unit,
@@ -722,6 +746,10 @@ private fun LogcatSetupTabContent(
     val cmdStop = stringResource(R.string.setup_logcat_cmd_stop)
     val colorOsConfirmed = bgActivityConfirmed && autoLaunchConfirmed
     val stepsUnlocked = stockNoneConfirmed && colorOsConfirmed
+
+    var step1Expanded by remember { mutableStateOf(false) }
+    var step2Expanded by remember { mutableStateOf(false) }
+    var step3Expanded by remember { mutableStateOf(false) }
 
     val step1Done = stepsUnlocked && logcatState.readLogsGranted
     val step2Done = step1Done && logcatState.notificationsAllowed
@@ -741,7 +769,7 @@ private fun LogcatSetupTabContent(
     }
     val step3Status = when {
         !stepsUnlocked -> StepStatus.WAITING
-        shizukuBlocked -> StepStatus.BLOCKED
+        shizukuStopUnconfirmed -> StepStatus.BLOCKED
         step4Done -> StepStatus.DONE
         step2Done -> StepStatus.CURRENT
         else -> StepStatus.WAITING
@@ -775,10 +803,12 @@ private fun LogcatSetupTabContent(
         highlighted = stockNoneConfirmed && !colorOsConfirmed,
         bgActivityConfirmed = bgActivityConfirmed,
         autoLaunchConfirmed = autoLaunchConfirmed,
+        overlayPermissionGranted = logcatState.overlayPermissionGranted,
         isDarkTheme = isDarkTheme,
         onToggleBgActivityConfirmed = onToggleBgActivityConfirmed,
         onToggleAutoLaunchConfirmed = onToggleAutoLaunchConfirmed,
         onOpenAppSettings = onOpenAppSettings,
+        onOpenOverlaySettings = onOpenOverlaySettings,
     )
 
     val lockedStepsModifier = if (!stockNoneConfirmed || stepsUnlocked) {
@@ -807,7 +837,16 @@ private fun LogcatSetupTabContent(
         }
 
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.large)
+                .let { base ->
+                    if (step1Done) {
+                        base.clickable { step1Expanded = !step1Expanded }
+                    } else {
+                        base
+                    }
+                },
             shape = MaterialTheme.shapes.large,
             color = step1Container,
             border = step1Border,
@@ -835,15 +874,16 @@ private fun LogcatSetupTabContent(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    } else {
+                    }
+                    if (!step1Done || step1Expanded) {
                         CopyableCommandBox(
                             command = cmdGrant,
-                            enabled = stepsUnlocked,
+                            enabled = stepsUnlocked || step1Done,
                             onCopy = { onCopyCommand(cmdGrant) },
                         )
                         CopyableCommandBox(
                             command = cmdStop,
-                            enabled = stepsUnlocked,
+                            enabled = stepsUnlocked || step1Done,
                             onCopy = { onCopyCommand(cmdStop) },
                         )
                     }
@@ -858,24 +898,43 @@ private fun LogcatSetupTabContent(
             description = stringResource(
                 if (step2Done) R.string.setup_logcat_step2_done else R.string.setup_logcat_step2_desc,
             ),
-            buttonText = if (step2Done) null else stringResource(R.string.setup_logcat_btn_allow_notifications),
-            buttonEnabled = stepsUnlocked && step1Done,
+            buttonText = when {
+                !step2Done -> stringResource(R.string.setup_logcat_btn_allow_notifications)
+                step2Expanded -> stringResource(R.string.setup_logcat_btn_notification_settings)
+                else -> null
+            },
+            buttonEnabled = if (step2Done) true else (stepsUnlocked && step1Done),
             isDarkTheme = isDarkTheme,
-            onButtonClick = onRequestNotificationPermission,
+            onButtonClick = if (step2Done) onOpenNotificationSettings else onRequestNotificationPermission,
+            onCardClick = if (step2Done) {
+                { step2Expanded = !step2Expanded }
+            } else {
+                null
+            },
         )
 
         val step3IsRetry = logcatState.sessionRunning || logcatState.lastStartElapsedMs > 0L
         val step3ButtonLabel = when {
-            step4Done || shizukuBlocked -> null
+            shizukuStopUnconfirmed -> null
+            isSwitchingBackend -> stringResource(R.string.home_start_logcat)
+            shizukuStillRunning -> stringResource(R.string.setup_logcat_btn_stop_shizuku)
+            step4Done && !step3Expanded -> null
             step3IsRetry && retryRemainingSec > 0 -> stringResource(R.string.home_retry_logcat_wait, retryRemainingSec)
             step3IsRetry -> stringResource(R.string.home_retry_logcat)
             else -> stringResource(R.string.home_start_logcat)
         }
         val step3Desc = when {
-            shizukuBlocked -> stringResource(R.string.logcat_hint_shizuku_blocking)
+            shizukuStopUnconfirmed -> stringResource(R.string.logcat_hint_shizuku_blocking)
+            isSwitchingBackend -> stringResource(R.string.home_switching_backend)
+            shizukuStillRunning -> stringResource(R.string.setup_logcat_shizuku_running)
             !logcatState.errorMessage.isNullOrBlank() && step2Done -> logcatState.errorMessage
             step3Done -> stringResource(R.string.setup_logcat_step3_done)
             else -> stringResource(R.string.setup_logcat_step3_desc)
+        }
+        val step3ButtonEnabled = when {
+            shizukuStopUnconfirmed || isSwitchingBackend -> false
+            shizukuStillRunning -> stepsUnlocked && step2Done
+            else -> stepsUnlocked && step2Done && (!step3IsRetry || retryRemainingSec == 0)
         }
         SetupStepCard(
             number = 3,
@@ -883,10 +942,19 @@ private fun LogcatSetupTabContent(
             title = stringResource(R.string.setup_logcat_step3_title),
             description = step3Desc,
             buttonText = step3ButtonLabel,
-            buttonEnabled = stepsUnlocked && step2Done && !shizukuBlocked && (!step3IsRetry || retryRemainingSec == 0),
+            buttonEnabled = step3ButtonEnabled,
             isDarkTheme = isDarkTheme,
             onButtonClick = {
-                if (step3IsRetry) onRetryLogcat() else onStartLogcat()
+                when {
+                    shizukuStillRunning -> onSwitchToLogcat()
+                    step3IsRetry -> onRetryLogcat()
+                    else -> onStartLogcat()
+                }
+            },
+            onCardClick = if (step4Done && !shizukuStopUnconfirmed && !shizukuStillRunning && !isSwitchingBackend) {
+                { step3Expanded = !step3Expanded }
+            } else {
+                null
             },
         )
 
@@ -909,12 +977,15 @@ private fun LogcatColorOsCard(
     highlighted: Boolean,
     bgActivityConfirmed: Boolean,
     autoLaunchConfirmed: Boolean,
+    overlayPermissionGranted: Boolean,
     isDarkTheme: Boolean,
     onToggleBgActivityConfirmed: (Boolean) -> Unit,
     onToggleAutoLaunchConfirmed: (Boolean) -> Unit,
     onOpenAppSettings: () -> Unit,
+    onOpenOverlaySettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val semantic = PlusKeyTheme.semanticColors
     val containerColor = if (highlighted) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDarkTheme) 0.30f else 0.25f)
     } else {
@@ -969,10 +1040,63 @@ private fun LogcatColorOsCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                modifier = Modifier.padding(vertical = 2.dp),
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(PlusKeySpacing.CardGap),
+                verticalAlignment = Alignment.Top,
             ) {
+                Icon(
+                    painter = painterResource(
+                        if (overlayPermissionGranted) R.drawable.ic_check_circle else R.drawable.ic_warning,
+                    ),
+                    contentDescription = null,
+                    tint = if (overlayPermissionGranted) semantic.ready else semantic.warning,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(20.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.setup_logcat_overlay_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (overlayPermissionGranted) {
+                                R.string.setup_logcat_overlay_done
+                            } else {
+                                R.string.setup_logcat_overlay_todo
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(PlusKeySpacing.GutterSm, Alignment.End),
+            ) {
+                TextButton(
+                    onClick = onOpenOverlaySettings,
+                    enabled = enabled,
+                    modifier = Modifier.heightIn(min = PlusKeySpacing.TouchMin),
+                ) {
+                    Text(
+                        text = stringResource(R.string.picker_open_overlay_settings),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
                 TextButton(
                     onClick = onOpenAppSettings,
                     enabled = enabled,

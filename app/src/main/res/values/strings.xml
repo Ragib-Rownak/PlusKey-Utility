@@ -155,6 +155,9 @@
     <string name="setup_logcat_bg_activity_checkbox">I allowed background activity (unrestricted battery)</string>
     <string name="setup_logcat_auto_launch_checkbox">I enabled auto-launch for PlusKey Utility</string>
     <string name="setup_logcat_bg_helper">ColorOS force-stops background listeners unless both are enabled.</string>
+    <string name="setup_logcat_overlay_title">Display over other apps</string>
+    <string name="setup_logcat_overlay_done">Allowed — Logcat can open apps and links from the background.</string>
+    <string name="setup_logcat_overlay_todo">Required by Android to open apps or links from the background in Logcat mode.</string>
     <string name="setup_btn_app_settings">Open app settings</string>
     <string name="setup_logcat_step1_title">Give log access once</string>
     <string name="setup_logcat_step1_done">READ_LOGS permission is granted.</string>
@@ -162,9 +165,13 @@
     <string name="setup_logcat_step2_done">Notifications are allowed for the listener service.</string>
     <string name="setup_logcat_step2_desc">Required so Android lets the Logcat foreground listener stay active.</string>
     <string name="setup_logcat_btn_allow_notifications">Allow notifications</string>
+    <string name="setup_logcat_btn_notification_settings">Notification settings</string>
     <string name="setup_logcat_step3_title">Start &amp; allow log access</string>
     <string name="setup_logcat_step3_done">Logcat reader is running. Press the Plus Key to confirm.</string>
     <string name="setup_logcat_step3_desc">Keep this screen open, tap Start listener, and tap Allow when Android asks.</string>
+    <string name="setup_logcat_shizuku_running">Shizuku is still active. Stop Shizuku and switch to Logcat before starting the listener.</string>
+    <string name="setup_logcat_btn_stop_shizuku">Stop Shizuku &amp; switch</string>
+    <string name="home_logcat_overlay_missing">Opening apps or links in Logcat mode needs \"Display over other apps\" permission. Allow it so Android does not block background app launches.</string>
     <string name="setup_logcat_cmd_grant">adb shell pm grant dev.spearhead.pluskey android.permission.READ_LOGS</string>
     <string name="setup_logcat_cmd_stop">adb shell am force-stop dev.spearhead.pluskey</string>
     <string name="cd_copy_command">Copy command</string>

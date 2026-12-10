@@ -201,7 +201,7 @@ fun DiagnosticsScreen(
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    verticalAlignment = Alignment.Top,
                                 ) {
                                     Text(
                                         text = event.timeText,
@@ -222,6 +222,7 @@ fun DiagnosticsScreen(
                                         } else {
                                             MaterialTheme.colorScheme.onSurface
                                         },
+                                        modifier = Modifier.weight(1f),
                                     )
                                 }
                             }
@@ -407,10 +408,15 @@ private fun buildSanitizedReport(
         appendLine("Status: ${logcatState.status.name}")
         appendLine("READ_LOGS granted: ${logcatState.readLogsGranted}")
         appendLine("Notifications allowed: ${logcatState.notificationsAllowed}")
+        appendLine("Overlay permission granted: ${logcatState.overlayPermissionGranted}")
         appendLine("Session running: ${logcatState.sessionRunning}")
         appendLine("Counters: received=${logcatState.eventsReceived}, stale=${logcatState.staleDropped}, screenOff=${logcatState.screenOffIgnored}")
         if (!logcatState.errorMessage.isNullOrBlank()) {
             appendLine("Last error: ${logcatState.errorMessage}")
+        }
+        val actionFailure = logcatState.lastActionFailure
+        if (actionFailure != null) {
+            appendLine("Last action error: ${actionFailure.fullMessage}")
         }
         if (logcatState.recentEvents.isNotEmpty()) {
             appendLine("Recent parsed events:")

@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.spearhead.pluskey.actions.AppActionExecutor
+import dev.spearhead.pluskey.actions.SettingsShortcut
 import dev.spearhead.pluskey.actions.toSystemIntent
 import dev.spearhead.pluskey.core.model.BackendType
 import dev.spearhead.pluskey.core.model.GestureType
@@ -174,6 +175,11 @@ class MainActivity : ComponentActivity() {
                                 )
                             },
                             onRecheckOrRestartShizuku = homeViewModel::recheckOrRestartShizuku,
+                            onOpenSettingsShortcut = { shortcut ->
+                                runCatching {
+                                    startActivity(shortcut.toSystemIntent(this@MainActivity))
+                                }
+                            },
                             onSelectGesture = { gesture ->
                                 homeViewModel.clearTestResult()
                                 navigateTo(AppDestination.ActionPicker(gesture))
@@ -233,6 +239,32 @@ class MainActivity : ComponentActivity() {
                             onSelectBackend = homeViewModel::selectBackend,
                             onRecheckShizukuStop = homeViewModel::recheckOrRestartShizuku,
                             onOpenSetupGuide = { tab -> navigateTo(AppDestination.SetupGuide(tab)) },
+                            onSetupShizuku = {
+                                if (uiState.settings.activeBackend != BackendType.SHIZUKU ||
+                                    uiState.logcatState.sessionRunning
+                                ) {
+                                    homeViewModel.switchBackendThen(BackendType.SHIZUKU) {
+                                        if (backStack.lastOrNull() == AppDestination.Backend) {
+                                            navigateTo(AppDestination.SetupGuide(SetupTab.SHIZUKU))
+                                        }
+                                    }
+                                } else {
+                                    navigateTo(AppDestination.SetupGuide(SetupTab.SHIZUKU))
+                                }
+                            },
+                            onSetupLogcat = {
+                                if (uiState.settings.activeBackend != BackendType.LOGCAT ||
+                                    uiState.shizukuState.daemonMayBeAlive
+                                ) {
+                                    homeViewModel.switchBackendThen(BackendType.LOGCAT) {
+                                        if (backStack.lastOrNull() == AppDestination.Backend) {
+                                            navigateTo(AppDestination.SetupGuide(SetupTab.LOGCAT))
+                                        }
+                                    }
+                                } else {
+                                    navigateTo(AppDestination.SetupGuide(SetupTab.LOGCAT))
+                                }
+                            },
                             onNavigateBack = ::navigateBack,
                         )
                     }
@@ -245,15 +277,25 @@ class MainActivity : ComponentActivity() {
                             logcatAutoLaunchConfirmed = uiState.setupChecklist.logcatAutoLaunchConfirmed,
                             shizukuState = uiState.shizukuState,
                             logcatState = uiState.logcatState,
+                            isSwitchingBackend = uiState.isSwitchingBackend,
                             isDarkTheme = isDarkTheme,
                             onToggleStockNoneConfirmed = homeViewModel::setStockPlusKeyNoneConfirmed,
                             onToggleLogcatBgActivityConfirmed = homeViewModel::setLogcatBgActivityConfirmed,
                             onToggleLogcatAutoLaunchConfirmed = homeViewModel::setLogcatAutoLaunchConfirmed,
                             onOpenDeveloperOptions = ::openDeveloperOptions,
                             onOpenAppSettings = ::openAppSettings,
+                            onOpenOverlaySettings = {
+                                runCatching {
+                                    startActivity(
+                                        SettingsShortcut.OVERLAY_PERMISSION.toSystemIntent(this@MainActivity),
+                                    )
+                                }
+                            },
+                            onOpenNotificationSettings = ::openNotificationSettings,
                             onOpenShizukuApp = ::openShizukuOrNightzuku,
                             onRequestShizukuPermission = homeViewModel::requestShizukuPermissionFromUserTap,
                             onRequestNotificationPermission = ::requestNotificationPermissionFromTap,
+                            onSwitchToLogcat = { homeViewModel.selectBackend(BackendType.LOGCAT) },
                             onStartLogcat = {
                                 homeViewModel.startOrRetryLogcatFromForegroundTap(
                                     isActivityResumedAndFocused = isResumedAndFocused(),

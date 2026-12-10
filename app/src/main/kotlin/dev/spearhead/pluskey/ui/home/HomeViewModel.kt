@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dev.spearhead.pluskey.actions.ActionResult
 import dev.spearhead.pluskey.actions.AppActionExecutor
 import dev.spearhead.pluskey.backend.BackendController
+import dev.spearhead.pluskey.backend.SwitchOutcome
 import dev.spearhead.pluskey.backend.logcat.LogcatBackendState
 import dev.spearhead.pluskey.backend.shizuku.ShellActionExecutor
 import dev.spearhead.pluskey.backend.shizuku.ShizukuBackendState
@@ -191,6 +192,15 @@ class HomeViewModel(
     fun selectBackend(backend: BackendType) {
         viewModelScope.launch {
             backendController.switchBackend(backend)
+        }
+    }
+
+    fun switchBackendThen(target: BackendType, onSwitched: () -> Unit) {
+        viewModelScope.launch {
+            val outcome = backendController.switchBackend(target)
+            if (outcome !is SwitchOutcome.BlockedByStopUnconfirmed) {
+                onSwitched()
+            }
         }
     }
 
