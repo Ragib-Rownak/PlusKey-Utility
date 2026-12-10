@@ -1,11 +1,15 @@
 package dev.spearhead.pluskey.backend.logcat
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.SystemClock
+import android.provider.Settings
 import dev.spearhead.pluskey.R
+import dev.spearhead.pluskey.actions.ActionResult
+import dev.spearhead.pluskey.actions.SettingsShortcut
 import dev.spearhead.pluskey.backend.shizuku.DaemonProtocol
 import dev.spearhead.pluskey.backend.shizuku.DiagnosticEvent
 import dev.spearhead.pluskey.core.model.BackendStatus
@@ -25,12 +29,14 @@ import kotlinx.coroutines.withContext
 data class LogcatBackendState(
     val readLogsGranted: Boolean = false,
     val notificationsAllowed: Boolean = false,
+    val overlayPermissionGranted: Boolean = false,
     val status: BackendStatus = BackendStatus.Disabled,
     val sessionRunning: Boolean = false,
     val lastStartElapsedMs: Long = 0L,
     val unrecognizedLineSeen: Boolean = false,
     val stoppedUnexpectedly: Boolean = false,
     val errorMessage: String? = null,
+    val lastActionFailure: ActionResult.Failure? = null,
     val eventsReceived: Long = 0L,
     val staleDropped: Long = 0L,
     val screenOffIgnored: Long = 0L,
@@ -82,9 +88,18 @@ class LogcatBackend(
     fun areNotificationsAllowed(): Boolean =
         LogcatNotifications.areNotificationsAllowed(appContext)
 
+    fun isOverlayPermissionGranted(): Boolean =
+        Settings.canDrawOverlays(appContext)
+
+    private fun isDndAccessGranted(): Boolean =
+        appContext.getSystemService(NotificationManager::class.java)
+            ?.isNotificationPolicyAccessGranted == true
+
     fun refreshEnvironment() {
         val readLogs = isReadLogsGranted()
         val notifications = areNotificationsAllowed()
+        val overlayGranted = isOverlayPermissionGranted()
+        val dndGranted = isDndAccessGranted()
         val liveService = attachedService
         val readerLive = liveService?.isReaderRunning == true
 
@@ -96,11 +111,18 @@ class LogcatBackend(
                 notificationsAllowed = notifications,
                 readerLive = readerLive,
             )
+            val resolvedActionFailure = current.lastActionFailure?.takeUnless { failure ->
+                reconciledStatus == BackendStatus.Disabled ||
+                    (failure.settingsShortcut == SettingsShortcut.OVERLAY_PERMISSION && overlayGranted) ||
+                    (failure.settingsShortcut == SettingsShortcut.DND_ACCESS && dndGranted)
+            }
             current.copy(
                 readLogsGranted = readLogs,
                 notificationsAllowed = notifications,
+                overlayPermissionGranted = overlayGranted,
                 sessionRunning = readerLive,
                 status = reconciledStatus,
+                lastActionFailure = resolvedActionFailure,
                 errorMessage = when (reconciledStatus) {
                     BackendStatus.NeedsSetup -> missingPermissionMessage(readLogs, notifications)
                     BackendStatus.Disabled -> null
@@ -119,6 +141,7 @@ class LogcatBackend(
         latestSettings = settings
         val readLogs = isReadLogsGranted()
         val notifications = areNotificationsAllowed()
+        val overlayGranted = isOverlayPermissionGranted()
 
         if (!settings.enabled || settings.activeBackend != BackendType.LOGCAT) {
             stopServiceIfRunning()
@@ -127,11 +150,13 @@ class LogcatBackend(
                 current.copy(
                     readLogsGranted = readLogs,
                     notificationsAllowed = notifications,
+                    overlayPermissionGranted = overlayGranted,
                     sessionRunning = false,
                     status = if (!settings.enabled) BackendStatus.Disabled else BackendStatus.Stopped,
                     stoppedUnexpectedly = false,
                     unrecognizedLineSeen = false,
                     errorMessage = null,
+                    lastActionFailure = null,
                 )
             }
             return
@@ -144,6 +169,7 @@ class LogcatBackend(
                 current.copy(
                     readLogsGranted = readLogs,
                     notificationsAllowed = notifications,
+                    overlayPermissionGranted = overlayGranted,
                     sessionRunning = true,
                 )
             }
@@ -236,6 +262,13 @@ class LogcatBackend(
                 )
             }
             false
+        }
+    }
+
+    fun clearShizukuBlockingError() {
+        val blockingMsg = appContext.getString(R.string.logcat_hint_shizuku_blocking)
+        _state.update { current ->
+            if (current.errorMessage == blockingMsg) current.copy(errorMessage = null) else current
         }
     }
 
@@ -332,6 +365,21 @@ class LogcatBackend(
         }
         scope.launch {
             settingsRepository.setEnabled(false)
+        }
+    }
+
+    internal fun onActionFailure(failure: ActionResult.Failure) {
+        _state.update {
+            it.copy(
+                overlayPermissionGranted = isOverlayPermissionGranted(),
+                lastActionFailure = failure,
+            )
+        }
+    }
+
+    internal fun onActionSuccess() {
+        _state.update {
+            if (it.lastActionFailure == null) it else it.copy(lastActionFailure = null)
         }
     }
 

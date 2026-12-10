@@ -102,6 +102,12 @@ class AppActionExecutor(
                 why = e.message?.takeIf { it.isNotBlank() } ?: "Android blocked launching this activity.",
                 fix = "Choose a different launcher app.",
             )
+        } catch (e: RuntimeException) {
+            ActionResult.Failure(
+                whatHappened = "Could not open app.",
+                why = e.message?.takeIf { it.isNotBlank() } ?: "Android rejected launching this app.",
+                fix = "Check app permissions and try again.",
+            )
         }
     }
 

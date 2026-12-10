@@ -65,6 +65,8 @@ fun BackendScreen(
     onSelectBackend: (BackendType) -> Unit,
     onOpenSetupGuide: (SetupTab) -> Unit,
     onNavigateBack: () -> Unit,
+    onSetupShizuku: () -> Unit = { onOpenSetupGuide(SetupTab.SHIZUKU) },
+    onSetupLogcat: () -> Unit = { onOpenSetupGuide(SetupTab.LOGCAT) },
     logcatState: LogcatBackendState = LogcatBackendState(),
     isSwitching: Boolean = false,
     onRecheckShizukuStop: () -> Unit = {},
@@ -214,11 +216,12 @@ fun BackendScreen(
                 subtitle = stringResource(R.string.backend_shizuku_subtitle),
                 selected = shizukuSelected,
                 enabled = !isSwitching,
+                setupEnabled = !isSwitching,
                 isDarkTheme = isDarkTheme,
                 checks = shizukuChecks,
                 warningBannerText = null,
                 onClick = { onSelectBackend(BackendType.SHIZUKU) },
-                onSetupClick = { onOpenSetupGuide(SetupTab.SHIZUKU) },
+                onSetupClick = onSetupShizuku,
             )
 
             BackendOptionCard(
@@ -226,11 +229,12 @@ fun BackendScreen(
                 subtitle = stringResource(R.string.backend_logcat_subtitle),
                 selected = logcatSelected,
                 enabled = !logcatBlockedByShizuku && !isSwitching,
+                setupEnabled = !isSwitching,
                 isDarkTheme = isDarkTheme,
                 checks = logcatChecks,
                 warningBannerText = stringResource(R.string.backend_logcat_warning),
                 onClick = { onSelectBackend(BackendType.LOGCAT) },
-                onSetupClick = { onOpenSetupGuide(SetupTab.LOGCAT) },
+                onSetupClick = onSetupLogcat,
             )
 
             Spacer(modifier = Modifier.weight(1f))
@@ -264,6 +268,7 @@ private fun BackendOptionCard(
     subtitle: String,
     selected: Boolean,
     enabled: Boolean,
+    setupEnabled: Boolean,
     isDarkTheme: Boolean,
     checks: List<RequirementItem>,
     warningBannerText: String?,
@@ -379,6 +384,7 @@ private fun BackendOptionCard(
                 ) {
                     TextButton(
                         onClick = onSetupClick,
+                        enabled = setupEnabled,
                         modifier = Modifier.heightIn(min = PlusKeySpacing.TouchMin),
                     ) {
                         Text(

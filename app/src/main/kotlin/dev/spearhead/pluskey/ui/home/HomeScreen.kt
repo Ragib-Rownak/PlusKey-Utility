@@ -55,6 +55,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import dev.spearhead.pluskey.R
+import dev.spearhead.pluskey.actions.ActionResult
+import dev.spearhead.pluskey.actions.SettingsShortcut
 import dev.spearhead.pluskey.backend.logcat.LogcatBackendState
 import dev.spearhead.pluskey.core.model.BackendStatus
 import dev.spearhead.pluskey.core.model.BackendType
@@ -83,6 +85,7 @@ fun HomeScreen(
     onStartLogcat: () -> Unit = {},
     onRetryLogcat: () -> Unit = {},
     onRecheckOrRestartShizuku: () -> Unit = {},
+    onOpenSettingsShortcut: (SettingsShortcut) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showThemeDialog by remember { mutableStateOf(false) }
@@ -158,6 +161,14 @@ fun HomeScreen(
             }
 
             item(key = "status_card") {
+                val needsOverlayForLogcat = uiState.settings.activeBackend == BackendType.LOGCAT &&
+                    !uiState.logcatState.overlayPermissionGranted &&
+                    listOf(
+                        uiState.settings.singlePress.action,
+                        uiState.settings.doublePress.action,
+                        uiState.settings.longPress.action,
+                    ).any { it is KeyAction.LaunchApp || it is KeyAction.OpenUri }
+
                 BackendStatusCard(
                     status = uiState.status,
                     backend = uiState.settings.activeBackend,
@@ -165,12 +176,14 @@ fun HomeScreen(
                     configNotApplied = uiState.configNotApplied,
                     isSwitchingBackend = uiState.isSwitchingBackend,
                     logcatState = uiState.logcatState,
+                    needsOverlayForLogcat = needsOverlayForLogcat,
                     remappingEnabled = uiState.settings.enabled,
                     onChangeBackend = onOpenBackend,
                     onOpenSetup = onOpenSetup,
                     onStartLogcat = onStartLogcat,
                     onRetryLogcat = onRetryLogcat,
                     onRecheckOrRestartShizuku = onRecheckOrRestartShizuku,
+                    onOpenSettingsShortcut = onOpenSettingsShortcut,
                 )
             }
 
@@ -342,12 +355,14 @@ private fun BackendStatusCard(
     configNotApplied: Boolean,
     isSwitchingBackend: Boolean,
     logcatState: LogcatBackendState,
+    needsOverlayForLogcat: Boolean,
     remappingEnabled: Boolean,
     onChangeBackend: () -> Unit,
     onOpenSetup: () -> Unit,
     onStartLogcat: () -> Unit,
     onRetryLogcat: () -> Unit,
     onRecheckOrRestartShizuku: () -> Unit,
+    onOpenSettingsShortcut: (SettingsShortcut) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val backendLabel = when (backend) {
@@ -434,6 +449,27 @@ private fun BackendStatusCard(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
+            }
+
+            val logcatActionFailure = if (backend == BackendType.LOGCAT) {
+                logcatState.lastActionFailure
+            } else {
+                null
+            }
+            if (logcatActionFailure != null) {
+                LogcatActionAlertBanner(
+                    message = logcatActionFailure.fullMessage,
+                    shortcut = logcatActionFailure.settingsShortcut,
+                    isError = true,
+                    onOpenSettingsShortcut = onOpenSettingsShortcut,
+                )
+            } else if (needsOverlayForLogcat) {
+                LogcatActionAlertBanner(
+                    message = stringResource(R.string.home_logcat_overlay_missing),
+                    shortcut = SettingsShortcut.OVERLAY_PERMISSION,
+                    isError = false,
+                    onOpenSettingsShortcut = onOpenSettingsShortcut,
+                )
             }
 
             Row(
@@ -542,6 +578,86 @@ private fun BackendStatusCard(
                         text = stringResource(R.string.home_change_backend),
                         style = MaterialTheme.typography.labelLarge,
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogcatActionAlertBanner(
+    message: String,
+    shortcut: SettingsShortcut?,
+    isError: Boolean,
+    onOpenSettingsShortcut: (SettingsShortcut) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = PlusKeyTheme.semanticColors
+    val containerColor = if (isError) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        semantic.warningContainer
+    }
+    val contentColor = if (isError) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        semantic.onWarningContainer
+    }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = 12.dp,
+                    top = 12.dp,
+                    end = 12.dp,
+                    bottom = if (shortcut != null) 4.dp else 12.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(PlusKeySpacing.GutterXs),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    painter = painterResource(if (isError) R.drawable.ic_error else R.drawable.ic_warning),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(18.dp),
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (shortcut != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        onClick = { onOpenSettingsShortcut(shortcut) },
+                        modifier = Modifier.heightIn(min = PlusKeySpacing.TouchMin),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                when (shortcut) {
+                                    SettingsShortcut.OVERLAY_PERMISSION -> R.string.picker_open_overlay_settings
+                                    SettingsShortcut.DND_ACCESS -> R.string.picker_open_dnd_settings
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = contentColor,
+                        )
+                    }
                 }
             }
         }
