@@ -59,11 +59,7 @@ class ShellScreenLockReader(
 
     private fun readKeyguardLockedFromDumpsys(): Boolean? {
         val out = runShortCommand(listOf("dumpsys", "window", "policy")) ?: return null
-        val showing = KEYGUARD_SHOWING_REGEX.find(out)?.groupValues?.get(1)
-        if (showing != null) return showing == "true"
-        val locked = KEYGUARD_LOCKED_REGEX.find(out)?.groupValues?.get(1)
-        if (locked != null) return locked == "true"
-        return null
+        return parseKeyguardLocked(out)
     }
 
     private fun runShortCommand(args: List<String>): String? = try {
@@ -85,5 +81,19 @@ class ShellScreenLockReader(
         private val WAKEFULNESS_REGEX = Regex("mWakefulness=(\\w+)")
         private val KEYGUARD_SHOWING_REGEX = Regex("isKeyguardShowing=(true|false)")
         private val KEYGUARD_LOCKED_REGEX = Regex("mShowingLockscreen=(true|false)")
+
+        // ColorOS 16/17 prints neither field above; its policy dump has
+        // "KeyguardServiceDelegate" followed by an indented "showing=<bool>" line.
+        private val KEYGUARD_DELEGATE_SHOWING_REGEX =
+            Regex("KeyguardServiceDelegate\\s*\\n\\s*showing=(true|false)")
+
+        /** Keyguard state from `dumpsys window policy` output, or null when not found. */
+        fun parseKeyguardLocked(out: String): Boolean? {
+            val value = KEYGUARD_SHOWING_REGEX.find(out)?.groupValues?.get(1)
+                ?: KEYGUARD_LOCKED_REGEX.find(out)?.groupValues?.get(1)
+                ?: KEYGUARD_DELEGATE_SHOWING_REGEX.find(out)?.groupValues?.get(1)
+                ?: return null
+            return value == "true"
+        }
     }
 }
