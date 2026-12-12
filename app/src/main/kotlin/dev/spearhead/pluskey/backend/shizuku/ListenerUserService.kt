@@ -5,6 +5,7 @@ import android.net.LocalServerSocket
 import android.os.Binder
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Process
 import android.os.SystemClock
 import androidx.annotation.Keep
 import dev.spearhead.pluskey.actions.ActionResult
@@ -23,6 +24,7 @@ import dev.spearhead.pluskey.core.engine.ScreenLockState
 import dev.spearhead.pluskey.core.model.BackendStatus
 import dev.spearhead.pluskey.core.model.GestureType
 import dev.spearhead.pluskey.core.model.KeyAction
+import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -99,9 +101,8 @@ class ListenerUserService : IListenerService.Stub {
     private fun initialize() {
         expectedAppUid = resolveAppPackageUid() ?: -1
 
-        try {
-            instanceLockSocket = LocalServerSocket(SINGLE_INSTANCE_SOCKET_NAME)
-        } catch (_: IOException) {
+        instanceLockSocket = acquireInstanceLock()
+        if (instanceLockSocket == null) {
             singleInstanceError = "Another PlusKey listener instance is already running."
             currentStatus = BackendStatus.Error
             lastErrorMessage = singleInstanceError
@@ -604,6 +605,34 @@ class ListenerUserService : IListenerService.Stub {
         }
     }
 
+    /**
+     * Takes the single-instance lock. When an orphaned older listener (same process name,
+     * same UID) still holds it, stops that copy and retries. Shizuku only starts a new
+     * listener after it lost track of the old one, so the newest copy always wins.
+     */
+    private fun acquireInstanceLock(): LocalServerSocket? {
+        tryBindLock()?.let { return it }
+        val stale = StaleListenerReaper.findStalePids(
+            procRoot = File("/proc"),
+            processName = "$APP_PACKAGE:${DaemonProtocol.PROCESS_NAME_SUFFIX}",
+            selfPid = Process.myPid(),
+            selfUid = Process.myUid(),
+        )
+        if (stale.isEmpty()) return null
+        stale.forEach { Process.killProcess(it) }
+        repeat(LOCK_RETRY_ATTEMPTS) {
+            SystemClock.sleep(LOCK_RETRY_DELAY_MS)
+            tryBindLock()?.let { return it }
+        }
+        return null
+    }
+
+    private fun tryBindLock(): LocalServerSocket? = try {
+        LocalServerSocket(SINGLE_INSTANCE_SOCKET_NAME)
+    } catch (_: IOException) {
+        null
+    }
+
     private fun performDestroy() {
         if (!destroyed.compareAndSet(false, true)) return
         runOnEngineThreadSync {
@@ -625,6 +654,8 @@ class ListenerUserService : IListenerService.Stub {
         private const val APP_PACKAGE = "dev.spearhead.pluskey"
         private const val SINGLE_INSTANCE_SOCKET_NAME = "dev.spearhead.pluskey.listener.lock"
         private val RETRY_DELAYS_MS = longArrayOf(1_000L, 2_000L, 4_000L)
+        private const val LOCK_RETRY_ATTEMPTS = 10
+        private const val LOCK_RETRY_DELAY_MS = 200L
         private val PM_UID_REGEX = Regex("^package:([^\\s]+)\\s+uid:(\\d+)$")
     }
 }
